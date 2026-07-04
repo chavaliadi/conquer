@@ -26,6 +26,10 @@ export const sessions = pgTable("sessions", {
   subTopic: text("sub_topic"),
   isResumeAware: boolean("is_resume_aware").default(false).notNull(),
   isPublic: boolean("is_public").default(false).notNull(),
+  activeDifficulty: text("active_difficulty"),
+  profileState: jsonb("profile_state").default(sql`'{}'::jsonb`).notNull(),
+  currentConcept: text("current_concept"),
+  completedConcepts: jsonb("completed_concepts").default(sql`'[]'::jsonb`).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

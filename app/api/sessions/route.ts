@@ -4,12 +4,10 @@ import { db } from "@/lib/db";
 import { users, sessions, messages, progress } from "@/lib/db/schema";
 import { eq, desc, and } from "drizzle-orm";
 
-import Groq from "groq-sdk";
 import { getInterviewerPrompt, getRandomSubTopic } from "@/lib/prompts/interviewer";
-
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
+import { getChatCompletion } from "@/lib/ai/provider";
+import { retrieveRelevantResumeContext } from "@/lib/ai/rag";
+import { getStartingConcept, TRACK_GRAPHS } from "@/lib/ai/graphs";
 
 export async function POST(req: Request) {
   try {
@@ -46,9 +44,20 @@ export async function POST(req: Request) {
       set: { email, name, updatedAt: new Date() }
     });
 
-    // Fetch user's resume (if any)
+    // Fetch user's resume (if any) and retrieve relevant context using RAG
     const [userRecord] = await db.select().from(users).where(eq(users.id, userId));
-    const resumeText = userRecord?.resumeText || undefined;
+    const fullResumeText = userRecord?.resumeText || undefined;
+    let relevantResumeContext: string | undefined = undefined;
+
+    if (finalResumeAware && fullResumeText) {
+      const query = `${topic} ${finalSubTopic || ""}`;
+      try {
+        relevantResumeContext = await retrieveRelevantResumeContext(userId, fullResumeText, query);
+      } catch (err) {
+        console.error("[SESSIONS_RAG_ERROR] Failed to retrieve context:", err);
+        relevantResumeContext = fullResumeText.slice(0, 1500); // fallback
+      }
+    }
 
     // Fetch weak areas if in WEAKNESS_TRAINER mode
     let weakAreas: string[] = [];
@@ -62,37 +71,50 @@ export async function POST(req: Request) {
       }
     }
 
+    // Determine starting concept node from concept graph
+    const startConcept = getStartingConcept(topic, difficulty as any);
+    const graph = TRACK_GRAPHS[topic.toLowerCase().trim()];
+    const startingNode = graph && startConcept ? graph[startConcept] : undefined;
+
     // Create session
     const [newSession] = await db.insert(sessions).values({
       userId,
       topic,
       difficulty,
+      activeDifficulty: difficulty, // Initial dynamic difficulty
       mode,
       subTopic: finalSubTopic,
       isResumeAware: finalResumeAware,
       status: "ACTIVE",
+      currentConcept: startConcept || null,
+      profileState: {},
+      completedConcepts: [],
     }).returning();
 
     // Generate first greeting / question (resume-aware if uploaded and enabled)
-    const systemPrompt = getInterviewerPrompt({
+    const basePrompt = getInterviewerPrompt({
       topic,
       difficulty,
-      resumeText: finalResumeAware ? resumeText : undefined,
+      resumeText: relevantResumeContext,
       mode,
       subTopic: finalSubTopic,
       weakAreas,
     });
 
-    const modelToUse = mode === "QUICK_FIRE" ? "llama-3.1-8b-instant" : "llama-3.3-70b-versatile";
+    const conceptInstructions = startingNode
+      ? `\n\n### Active Concept to Probe: ${startingNode.name}\nGuidelines: ${startingNode.questionPrompt}\nAsk a question matching the active difficulty: ${difficulty}.`
+      : "";
 
-    const completion = await groq.chat.completions.create({
-      model: modelToUse,
+    const systemPrompt = `${basePrompt}${conceptInstructions}`;
+
+    const completion = await getChatCompletion({
+      modelType: mode === "QUICK_FIRE" ? "FAST" : "PRIMARY",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: "Please introduce yourself, state the topic and difficulty, and ask the first interview question. Keep it concise (2-4 sentences max)." }
       ]
     });
-    const firstQuestion = completion.choices[0]?.message?.content || "Hello! Let's begin the interview. Could you please introduce yourself and tell me a bit about your experience?";
+    const firstQuestion = completion.content || "Hello! Let's begin the interview. Could you please introduce yourself and tell me a bit about your experience?";
 
     // Save as first assistant message
     await db.insert(messages).values({
