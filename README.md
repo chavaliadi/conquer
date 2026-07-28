@@ -73,7 +73,7 @@ Conquer represents a robustly engineered AI system featuring custom orchestratio
 *   Merges deltas into the session's running `profileState` and feeds this memory state back into subsequent interview questions to prevent repetition.
 
 ### 6. Hybrid Per-Question Scoring (`app/api/interview/score/route.ts`)
-*   Upgraded scoring to `llama-3.3-70b-versatile` to eliminate technical grading hallucinations on code snippets.
+*   Upgraded scoring to `openai/gpt-oss-120b` (previously `llama-3.3-70b-versatile`) to eliminate technical grading hallucinations on code snippets.
 *   **Fast-Path Heuristics**: Instantly scores greetings or low-effort filler as `0.0` with constructive advice, bypassing the LLM.
 *   **Deterministic Metrics**: Blends the LLM score (80% weight) with checks for response length, behavioral STAR format compliance, and code block presence.
 
@@ -90,9 +90,9 @@ Conquer is built on a highly optimized, modern React and Next.js full-stack arch
 *   **Component System**: [shadcn/ui](https://ui.shadcn.com/) (New York style layout) for clean, composable UI blocks (button, card, dialog, sheet, avatar, inputs).
 *   **Database ORM**: [Drizzle ORM](https://orm.drizzle.team/) for database mapping, edge compliance, and code-based schema management.
 *   **Database Engine**: [PostgreSQL](https://www.postgresql.org/) hosted serverless via [Neon](https://neon.tech/).
-*   **Inference Provider**: [Groq Cloud](https://console.groq.com/) for low-latency Llama inference, with fallbacks to [Google Gemini](https://ai.google.dev/).
+*   **Inference Provider**: [Groq Cloud](https://console.groq.com/) for low-latency AI inference, with fallbacks to [Google Gemini](https://ai.google.dev/).
 *   **AI Models**:
-    *   **Primary Interviewer, Evaluator, & Answer Scorer**: `llama-3.3-70b-versatile` (excellent multi-turn reasoning, coding analysis, and rubric adherence).
+    *   **Primary Interviewer, Evaluator, & Answer Scorer**: `openai/gpt-oss-120b` (excellent multi-turn reasoning, coding analysis, and rubric adherence).
     *   **Summarizer & Fast-Decision Assistant**: `llama-3.1-8b-instant`.
 *   **Streaming Engine**: [Vercel AI SDK](https://sdk.vercel.ai/docs) (`ai` + `@ai-sdk/react`) powering client-side streaming UI.
 *   **State Management**: [Zustand](https://github.com/pmndrs/zustand) for interview workflow states (timer, topic, session details).
@@ -209,7 +209,7 @@ Conquer's roadmap is divided into structured delivery phases. We are currently i
     *   Designed structured concept DAG graphs (`lib/ai/graphs.ts`) for technical and behavioral tracks to route candidate turns dynamically.
     *   Built a resilient LLM routing gateway (`lib/ai/provider.ts`) supporting streaming/chat completions with Groq, Gemini, and OpenAI failovers.
     *   Programmed a vector-based semantic retrieval system (`lib/ai/rag.ts`) that chunks and embeds resume data dynamically with in-memory caching.
-    *   Upgraded scoring to `llama-3.3-70b-versatile` and added deterministic scoring heuristics (length, STAR compliance, code checks) for granular hybrid feedback.
+    *   Upgraded scoring to `openai/gpt-oss-120b` (migrated from `llama-3.3-70b-versatile`) and added deterministic scoring heuristics (length, STAR compliance, code checks) for granular hybrid feedback.
     *   Implemented dynamic difficulty adjusting based on a sliding average of the candidate's last 2 scores.
 
 ---

@@ -5,6 +5,7 @@ import { sessions, messages, progress } from "@/lib/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import Groq from "groq-sdk";
 import { EVALUATION_PROMPT } from "@/lib/prompts/interviewer";
+import { PRIMARY_MODEL } from "@/lib/ai/provider";
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
       .join("\n\n");
 
     const evaluationResponse = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model: PRIMARY_MODEL,
       messages: [
         { role: "system", content: EVALUATION_PROMPT },
         { role: "user", content: `Here is the interview transcript for a ${session.difficulty} difficulty session on "${session.topic}":\n\n${transcriptText}` },

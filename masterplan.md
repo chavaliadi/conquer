@@ -34,7 +34,7 @@ Conquer is an AI-powered interview preparation platform that **simulates real te
 | ORM | Drizzle ORM | 0.45.x | No codegen, instant schema changes, edge-native |
 | Database | PostgreSQL via Neon | Serverless | Free tier, works seamlessly with Drizzle |
 | AI Provider | Groq | groq-sdk 1.x | Fastest inference, free tier |
-| AI Model (Primary) | Llama 3.3 70B | llama-3.3-70b-versatile | Best free model for multi-turn reasoning |
+| AI Model (Primary) | OpenAI GPT-OSS 120B | openai/gpt-oss-120b | Best free model for multi-turn reasoning (migrated from llama-3.3-70b-versatile) |
 | AI Model (Fast) | Llama 3.1 8B | llama-3.1-8b-instant | Context summarization, quick decisions |
 | Streaming / Chat | Vercel AI SDK | ai 6.x + @ai-sdk/react | `useChat` handles streaming in App Router |
 | State Management | Zustand | 5.x | Interview session state, minimal boilerplate |

@@ -12,11 +12,15 @@ const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
 });
 
+// Named, overridable model constants
+export const PRIMARY_MODEL = process.env.GROQ_PRIMARY_MODEL || "openai/gpt-oss-120b";
+export const FAST_TASK_MODEL = process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant";
+
 // Helper to determine active models
 const MODELS = {
   GROQ: {
-    PRIMARY: "llama-3.3-70b-versatile",
-    FAST: "llama-3.1-8b-instant",
+    PRIMARY: PRIMARY_MODEL,
+    FAST: FAST_TASK_MODEL,
   },
   GEMINI: {
     PRIMARY: "gemini-2.5-flash", // Default fallback
