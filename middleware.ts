@@ -5,6 +5,9 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  // Shared report pages resolve their own access: the page checks isPublic,
+  // and /print additionally checks session ownership.
+  "/session/(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
