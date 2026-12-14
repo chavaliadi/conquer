@@ -6,6 +6,8 @@ import { eq, and, asc } from "drizzle-orm";
 import { EVALUATION_PROMPT } from "@/lib/prompts/interviewer";
 import { getChatCompletion } from "@/lib/ai/provider";
 
+export const maxDuration = 60;
+
 function cleanJsonString(str: string): string {
   const match = str.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   return match ? match[1].trim() : str.trim();
