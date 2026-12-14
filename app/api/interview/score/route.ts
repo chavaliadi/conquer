@@ -18,6 +18,12 @@ const REFUSALS = new Set([
   "not sure", "dont know", "don't know", 
   "skip", "next", "i can't answer", "i cant answer"
 ]);
+// Words that carry no technical content on their own. Checked as whole words,
+// and only when the entire answer is made of them.
+const FILLER = new Set([
+  "ok", "okay", "k", "yes", "yeah", "yep", "ya", "no", "nope", "nah",
+  "sure", "fine", "right", "correct", "maybe", "hmm", "um", "umm", "idk",
+]);
 
 export async function POST(req: Request) {
   try {
@@ -56,14 +62,26 @@ export async function POST(req: Request) {
     const cleanResponse = rawResponse.toLowerCase();
 
     // 1. FAST PATH: Low-effort responses / greetings / blank answers
+    // Match whole words only. A substring test fires on real answers:
+    // "NoSQL" and "Monolith" contain "no", "Hashing" contains "hi".
+    const words = cleanResponse
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean);
+    const normalized = words.join(" ");
+    const isFillerOnly =
+      words.length > 0 && words.length <= 3 && words.every((w) => FILLER.has(w));
+
     if (
-      !rawResponse || 
-      rawResponse.length < 5 ||
-      GREETINGS.has(cleanResponse) || 
-      REFUSALS.has(cleanResponse) || 
-      (rawResponse.length < 15 && (cleanResponse.includes("ok") || cleanResponse.includes("yes") || cleanResponse.includes("no") || cleanResponse.includes("sure")))
+      !rawResponse ||
+      rawResponse.length < 3 ||
+      GREETINGS.has(normalized) ||
+      REFUSALS.has(normalized) ||
+      isFillerOnly
     ) {
-      const isGreeting = GREETINGS.has(cleanResponse) || cleanResponse.includes("hello") || cleanResponse.includes("hi");
+      const isGreeting = GREETINGS.has(normalized) || words.some((w) => GREETINGS.has(w));
       const score = 0.0;
       const feedback = isGreeting
         ? "Please refrain from using greetings or conversational filler; focus on answering the technical question directly."
