@@ -1,5 +1,6 @@
 import React from "react";
 import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { sessions, messages } from "@/lib/db/schema";
 import { eq, asc } from "drizzle-orm";
@@ -18,13 +19,20 @@ export default async function PrintSessionPage({ params }: PageProps) {
     return notFound();
   }
 
-  // Fetch session data (print page checks isPublic just like the public route, or we can check auth. Since it might be printed by the user, we can support either)
+  const { userId } = await auth();
+
   const [session] = await db
     .select()
     .from(sessions)
     .where(eq(sessions.id, id));
 
   if (!session) {
+    return notFound();
+  }
+
+  // Only the owner may print a private session. Public sessions are printable by anyone.
+  const isOwner = !!userId && session.userId === userId;
+  if (!isOwner && !session.isPublic) {
     return notFound();
   }
 
