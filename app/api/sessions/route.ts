@@ -17,17 +17,10 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { topic, difficulty, mode = "STANDARD", subTopic = null, isResumeAware = false } = body;
+    const { topic, difficulty, mode = "STANDARD", subTopic = null, isResumeAware } = body;
 
     if (!topic || !difficulty) {
       return new NextResponse("Missing topic or difficulty", { status: 400 });
-    }
-
-    const finalResumeAware = isResumeAware === true || isResumeAware === "true";
-
-    let finalSubTopic = subTopic;
-    if (!finalSubTopic && !finalResumeAware && (mode === "STANDARD" || mode === "QUICK_FIRE")) {
-      finalSubTopic = getRandomSubTopic(topic);
     }
 
     // Sync Clerk User with DB
@@ -48,6 +41,16 @@ export async function POST(req: Request) {
     const [userRecord] = await db.select().from(users).where(eq(users.id, userId));
     const fullResumeText = userRecord?.resumeText || undefined;
     let relevantResumeContext: string | undefined = undefined;
+
+    // Resolve resume-awareness here rather than trusting every caller to send it.
+    // An explicit false opts out; anything else falls back to "do we have a resume".
+    const optedOut = isResumeAware === false || isResumeAware === "false";
+    const finalResumeAware = !optedOut && !!fullResumeText;
+
+    let finalSubTopic = subTopic;
+    if (!finalSubTopic && !finalResumeAware && (mode === "STANDARD" || mode === "QUICK_FIRE")) {
+      finalSubTopic = getRandomSubTopic(topic);
+    }
 
     if (finalResumeAware && fullResumeText) {
       const query = `${topic} ${finalSubTopic || ""}`;
