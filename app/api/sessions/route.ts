@@ -8,6 +8,8 @@ import { getInterviewerPrompt, getRandomSubTopic } from "@/lib/prompts/interview
 import { getChatCompletion } from "@/lib/ai/provider";
 import { getStartingConcept, TRACK_GRAPHS } from "@/lib/ai/graphs";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const { userId } = await auth();

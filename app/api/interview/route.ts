@@ -7,6 +7,8 @@ import { getInterviewerPrompt } from "@/lib/prompts/interviewer";
 import { getChatCompletion, getStreamCompletion } from "@/lib/ai/provider";
 import { TRACK_GRAPHS } from "@/lib/ai/graphs";
 
+export const maxDuration = 60;
+
 function getMessageText(message: any): string {
   if (!message) return "";
   if (typeof message.content === "string" && message.content) {

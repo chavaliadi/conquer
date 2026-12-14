@@ -13,6 +13,7 @@ export type ProviderErrorCategory =
   | "rate_limit"
   | "server_error"
   | "timeout"
+  | "deadline_exceeded"
   | "network"
   | "all_failed";
 
@@ -22,6 +23,7 @@ export class ProviderGatewayError extends Error {
   readonly status?: number;
   readonly retryable: boolean;
   readonly attempts: number;
+  readonly attemptedProviders: string[];
 
   constructor(options: {
     message: string;
@@ -30,6 +32,7 @@ export class ProviderGatewayError extends Error {
     status?: number;
     retryable?: boolean;
     attempts?: number;
+    attemptedProviders?: string[];
     cause?: unknown;
   }) {
     super(options.message, { cause: options.cause });
@@ -39,18 +42,21 @@ export class ProviderGatewayError extends Error {
     this.status = options.status;
     this.retryable = options.retryable ?? false;
     this.attempts = options.attempts ?? 1;
+    this.attemptedProviders = options.attemptedProviders ?? (options.provider ? [options.provider] : []);
   }
 }
 
 class HttpStatusError extends Error {
   readonly status: number;
   readonly body: string;
+  readonly headers: Headers;
 
-  constructor(provider: string, status: number, body: string) {
+  constructor(provider: string, status: number, body: string, headers: Headers) {
     super(`${provider} returned HTTP ${status}: ${body}`);
     this.name = "HttpStatusError";
     this.status = status;
     this.body = body;
+    this.headers = headers;
   }
 }
 
@@ -73,14 +79,38 @@ const MODELS = {
   },
 };
 
+// Per-attempt timeout ceilings (ms)
 const TIMEOUT_MS: Record<ModelType, number> = {
   PRIMARY: 20_000,
   FAST: 10_000,
 };
 
+// Whole-gateway deadline budgets (ms). Strictly below the 60s route maxDuration
+// (75% for PRIMARY) so the gateway resolves its own typed error before Vercel kills the function.
+export const GATEWAY_BUDGET_MS: Record<ModelType, number> = {
+  PRIMARY: 45_000,
+  FAST: 20_000,
+};
+
+const MIN_PROVIDER_BUDGET_MS = 3_000;
 const MAX_RETRIES = 2;
-const DEFAULT_RETRY_BASE_MS = 300;
+const RATE_LIMIT_RETRY_BASE_MS = 1_000;
+const SERVER_ERROR_RETRY_BASE_MS = 300;
 const NON_RETRYABLE_CLIENT_STATUSES = new Set([400, 401, 403, 404]);
+
+let hasLoggedSingleProviderWarning = false;
+
+function warnOnceIfNoFallback(): void {
+  if (
+    !hasLoggedSingleProviderWarning &&
+    process.env.GROQ_API_KEY &&
+    !process.env.GEMINI_API_KEY &&
+    !process.env.OPENAI_API_KEY
+  ) {
+    hasLoggedSingleProviderWarning = true;
+    console.warn("[PROVIDER_GATEWAY] Only Groq is configured — no fallback available.");
+  }
+}
 
 function getGroqClient(): Groq {
   // Resolve globalThis.fetch dynamically and disable SDK retries so gateway controls all timeouts/retries.
@@ -116,6 +146,37 @@ function extractHttpStatus(error: unknown): number | undefined {
   return undefined;
 }
 
+function extractResponseHeaders(error: unknown): Headers | undefined {
+  if (error instanceof HttpStatusError) return error.headers;
+  if (error instanceof APIError && error.headers instanceof Headers) return error.headers;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "headers" in error &&
+    (error as { headers?: unknown }).headers instanceof Headers
+  ) {
+    return (error as { headers: Headers }).headers;
+  }
+  return undefined;
+}
+
+export function parseRetryAfterMs(headers?: Headers): number | undefined {
+  const raw = headers?.get("retry-after");
+  if (!raw) return undefined;
+
+  const trimmed = raw.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Math.max(0, Math.ceil(parseFloat(trimmed) * 1000));
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedMs)) {
+    return Math.max(0, parsedMs - Date.now());
+  }
+
+  return undefined;
+}
+
 function isAbortOrTimeoutError(error: unknown): boolean {
   if (error instanceof APIUserAbortError || error instanceof APIConnectionTimeoutError) {
     return true;
@@ -126,15 +187,20 @@ function isAbortOrTimeoutError(error: unknown): boolean {
   return false;
 }
 
-function classifyError(provider: string, error: unknown, attempts: number): ProviderGatewayError {
+function classifyError(
+  provider: string,
+  error: unknown,
+  attempts: number,
+  hitDeadline: boolean
+): ProviderGatewayError {
   if (error instanceof ProviderGatewayError) {
     return error;
   }
 
   if (isAbortOrTimeoutError(error)) {
     return new ProviderGatewayError({
-      message: `${provider} request timed out`,
-      category: "timeout",
+      message: hitDeadline ? `${provider} hit gateway deadline` : `${provider} request timed out`,
+      category: hitDeadline ? "deadline_exceeded" : "timeout",
       provider,
       retryable: false,
       attempts,
@@ -213,18 +279,44 @@ function classifyError(provider: string, error: unknown, attempts: number): Prov
   });
 }
 
+interface GatewayOverrides {
+  timeoutMs?: number;
+  budgetMs?: number;
+  minProviderBudgetMs?: number;
+  rateLimitBaseDelayMs?: number;
+  serverErrorBaseDelayMs?: number;
+}
+
 async function runWithRetryAndTimeout<T>(
   provider: string,
   modelType: ModelType,
+  deadline: number,
   fn: (signal: AbortSignal) => Promise<T>,
-  overrides?: { timeoutMs?: number; retryBaseDelayMs?: number }
+  overrides?: GatewayOverrides
 ): Promise<{ ok: true; value: T } | { ok: false; error: ProviderGatewayError }> {
-  const timeoutMs = overrides?.timeoutMs ?? TIMEOUT_MS[modelType];
-  const retryBaseDelayMs = overrides?.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_MS;
+  const perAttemptCapMs = overrides?.timeoutMs ?? TIMEOUT_MS[modelType];
+  const rateLimitBaseMs = overrides?.rateLimitBaseDelayMs ?? RATE_LIMIT_RETRY_BASE_MS;
+  const serverErrorBaseMs = overrides?.serverErrorBaseDelayMs ?? SERVER_ERROR_RETRY_BASE_MS;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      return {
+        ok: false,
+        error: new ProviderGatewayError({
+          message: `${provider} skipped: gateway deadline exceeded`,
+          category: "deadline_exceeded",
+          provider,
+          retryable: false,
+          attempts: attempt,
+        }),
+      };
+    }
+
+    const attemptTimeoutMs = Math.min(perAttemptCapMs, remaining);
+    const boundedByDeadline = attemptTimeoutMs === remaining;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
 
     try {
       const value = await fn(controller.signal);
@@ -232,7 +324,8 @@ async function runWithRetryAndTimeout<T>(
       return { ok: true, value };
     } catch (err) {
       clearTimeout(timer);
-      const classified = classifyError(provider, err, attempt + 1);
+      const hitDeadline = boundedByDeadline && Date.now() >= deadline - 5;
+      const classified = classifyError(provider, err, attempt + 1, hitDeadline);
 
       // Auth (401) and non-retryable client errors (400/403/404) fail loudly immediately.
       if (classified.category === "auth" || classified.category === "client_error") {
@@ -241,16 +334,27 @@ async function runWithRetryAndTimeout<T>(
       }
 
       if (classified.retryable && attempt < MAX_RETRIES) {
-        const delayMs = computeBackoffMs(attempt, retryBaseDelayMs);
+        const retryAfterMs =
+          classified.status === 429 ? parseRetryAfterMs(extractResponseHeaders(err)) : undefined;
+        const baseMs = classified.status === 429 ? rateLimitBaseMs : serverErrorBaseMs;
+        const delayMs = retryAfterMs !== undefined ? retryAfterMs : computeBackoffMs(attempt, baseMs);
+
+        if (Date.now() + delayMs >= deadline) {
+          console.warn(
+            `[PROVIDER_GATEWAY] ${provider} retry delay (${delayMs}ms) exceeds remaining budget (${Math.max(0, deadline - Date.now())}ms). Moving on.`
+          );
+          return { ok: false, error: classified };
+        }
+
         console.warn(
-          `[PROVIDER_GATEWAY] ${provider} returned ${classified.status}; retrying in ${delayMs}ms (attempt ${attempt + 1}/${MAX_RETRIES + 1})`
+          `[PROVIDER_GATEWAY] ${provider} returned ${classified.status}; retrying in ${delayMs}ms${retryAfterMs !== undefined ? " (Retry-After)" : ""} (attempt ${attempt + 1}/${MAX_RETRIES + 1})`
         );
         await sleep(delayMs);
         continue;
       }
 
       console.error(
-        `[PROVIDER_GATEWAY] ${provider} failed (${classified.category}${classified.status ? `:${classified.status}` : ""}). Falling back.`,
+        `[PROVIDER_GATEWAY] ${provider} failed (${classified.category}${classified.status ? `:${classified.status}` : ""}). Moving on.`,
         err
       );
       return { ok: false, error: classified };
@@ -266,6 +370,104 @@ async function runWithRetryAndTimeout<T>(
       attempts: MAX_RETRIES + 1,
     }),
   };
+}
+
+interface ProviderCandidate<T> {
+  name: string;
+  model: string;
+  enabled: boolean;
+  run: (signal: AbortSignal) => Promise<T>;
+}
+
+async function executeProviderChain<T>(
+  candidates: ProviderCandidate<T>[],
+  modelType: ModelType,
+  label: string,
+  overrides?: GatewayOverrides
+): Promise<{ value: T; provider: string; modelUsed: string }> {
+  warnOnceIfNoFallback();
+
+  const budgetMs = overrides?.budgetMs ?? GATEWAY_BUDGET_MS[modelType];
+  const minProviderBudgetMs = overrides?.minProviderBudgetMs ?? MIN_PROVIDER_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
+
+  const enabled = candidates.filter((c) => c.enabled);
+  const failures: ProviderGatewayError[] = [];
+  const skippedProviders: string[] = [];
+  let deadlineExceeded = false;
+
+  for (let idx = 0; idx < enabled.length; idx++) {
+    const candidate = enabled[idx];
+    const remaining = deadline - Date.now();
+
+    if (idx > 0 && remaining < minProviderBudgetMs) {
+      deadlineExceeded = true;
+      skippedProviders.push(...enabled.slice(idx).map((c) => c.name));
+      console.warn(
+        `[PROVIDER_GATEWAY] Remaining budget (${Math.max(0, remaining)}ms) below ${minProviderBudgetMs}ms floor; skipping ${enabled.slice(idx).map((c) => c.name).join(", ")}.`
+      );
+      break;
+    }
+
+    if (remaining <= 0) {
+      deadlineExceeded = true;
+      skippedProviders.push(...enabled.slice(idx).map((c) => c.name));
+      break;
+    }
+
+    const res = await runWithRetryAndTimeout(
+      candidate.name,
+      modelType,
+      deadline,
+      candidate.run,
+      overrides
+    );
+
+    if (res.ok) {
+      return { value: res.value, provider: candidate.name, modelUsed: candidate.model };
+    }
+
+    failures.push(res.error);
+    if (res.error.category === "deadline_exceeded") {
+      deadlineExceeded = true;
+    }
+  }
+
+  if (failures.length === 0 && skippedProviders.length === 0) {
+    throw new ProviderGatewayError({
+      message: `No ${label} AI model provider API keys configured.`,
+      category: "all_failed",
+      attempts: 0,
+      attemptedProviders: [],
+    });
+  }
+
+  const attemptedProviders = failures
+    .map((f) => f.provider)
+    .filter((name): name is string => Boolean(name));
+  const failureSummary = failures
+    .map((f) => `${f.provider}:${f.category}${f.status ? `(${f.status})` : ""}`)
+    .join(", ");
+  const skippedNote = skippedProviders.length > 0 ? `; skipped due to budget: ${skippedProviders.join(", ")}` : "";
+  const totalAttempts = failures.reduce((sum, f) => sum + f.attempts, 0);
+
+  if (deadlineExceeded) {
+    throw new ProviderGatewayError({
+      message: `${label} gateway deadline exceeded (${budgetMs}ms) [attempted: ${attemptedProviders.join(", ") || "none"} (${failureSummary})${skippedNote}]`,
+      category: "deadline_exceeded",
+      attempts: totalAttempts,
+      attemptedProviders,
+      cause: failures[failures.length - 1],
+    });
+  }
+
+  throw new ProviderGatewayError({
+    message: `All ${label} model providers failed [attempted: ${attemptedProviders.join(", ")} (${failureSummary})]`,
+    category: "all_failed",
+    attempts: totalAttempts,
+    attemptedProviders,
+    cause: failures[failures.length - 1],
+  });
 }
 
 async function postJsonOrThrow(
@@ -284,7 +486,7 @@ async function postJsonOrThrow(
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    throw new HttpStatusError(provider, response.status, errorText);
+    throw new HttpStatusError(provider, response.status, errorText, response.headers);
   }
 
   return response;
@@ -344,249 +546,199 @@ function createSSETextStream(
 }
 
 /**
- * Resilient completion generator with timeout, bounded retries, and automatic provider fallback.
+ * Resilient completion generator with deadline budget, Retry-After backoff, and provider fallback.
  */
-export async function getChatCompletion(options: {
-  messages: Message[];
-  temperature?: number;
-  modelType: ModelType;
-  responseFormat?: "json_object";
-  timeoutMs?: number;
-  retryBaseDelayMs?: number;
-}): Promise<{ content: string; provider: string; modelUsed: string }> {
+export async function getChatCompletion(
+  options: {
+    messages: Message[];
+    temperature?: number;
+    modelType: ModelType;
+    responseFormat?: "json_object";
+  } & GatewayOverrides
+): Promise<{ content: string; provider: string; modelUsed: string }> {
   const temperature = options.temperature ?? 0.7;
   const isJson = options.responseFormat === "json_object";
-  const retryOpts = {
-    timeoutMs: options.timeoutMs,
-    retryBaseDelayMs: options.retryBaseDelayMs,
-  };
-  const failures: ProviderGatewayError[] = [];
 
-  if (process.env.GROQ_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.GROQ.PRIMARY : MODELS.GROQ.FAST;
-    const groq = getGroqClient();
-    const res = await runWithRetryAndTimeout(
-      "Groq",
-      options.modelType,
-      async (signal) => {
-        const completion = await groq.chat.completions.create(
-          {
-            model,
-            messages: options.messages,
-            temperature,
-            response_format: isJson ? { type: "json_object" } : undefined,
-          },
-          { signal }
-        );
-        return completion.choices[0]?.message?.content || "";
-      },
-      retryOpts
-    );
+  const groqModel = options.modelType === "PRIMARY" ? MODELS.GROQ.PRIMARY : MODELS.GROQ.FAST;
+  const geminiModel = options.modelType === "PRIMARY" ? MODELS.GEMINI.PRIMARY : MODELS.GEMINI.FAST;
+  const openaiModel = options.modelType === "PRIMARY" ? MODELS.OPENAI.PRIMARY : MODELS.OPENAI.FAST;
 
-    if (res.ok) return { content: res.value, provider: "Groq", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  if (process.env.GEMINI_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.GEMINI.PRIMARY : MODELS.GEMINI.FAST;
-    const apiKey = process.env.GEMINI_API_KEY;
-    const res = await runWithRetryAndTimeout(
-      "Gemini",
-      options.modelType,
-      async (signal) => {
-        const response = await postJsonOrThrow(
-          "Gemini",
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          { "x-goog-api-key": apiKey },
-          {
-            contents: buildGeminiContents(options.messages),
-            generationConfig: {
+  const { value, provider, modelUsed } = await executeProviderChain<string>(
+    [
+      {
+        name: "Groq",
+        model: groqModel,
+        enabled: Boolean(process.env.GROQ_API_KEY),
+        run: async (signal) => {
+          const completion = await getGroqClient().chat.completions.create(
+            {
+              model: groqModel,
+              messages: options.messages,
               temperature,
-              responseMimeType: isJson ? "application/json" : "text/plain",
+              response_format: isJson ? { type: "json_object" } : undefined,
             },
-          },
-          signal
-        );
-        const data = await response.json();
-        return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            { signal }
+          );
+          return completion.choices[0]?.message?.content || "";
+        },
       },
-      retryOpts
-    );
-
-    if (res.ok) return { content: res.value, provider: "Gemini", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  if (process.env.OPENAI_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.OPENAI.PRIMARY : MODELS.OPENAI.FAST;
-    const apiKey = process.env.OPENAI_API_KEY;
-    const res = await runWithRetryAndTimeout(
-      "OpenAI",
-      options.modelType,
-      async (signal) => {
-        const response = await postJsonOrThrow(
-          "OpenAI",
-          "https://api.openai.com/v1/chat/completions",
-          { Authorization: `Bearer ${apiKey}` },
-          {
-            model,
-            messages: options.messages,
-            temperature,
-            response_format: isJson ? { type: "json_object" } : undefined,
-          },
-          signal
-        );
-        const data = await response.json();
-        return data.choices?.[0]?.message?.content || "";
+      {
+        name: "Gemini",
+        model: geminiModel,
+        enabled: Boolean(process.env.GEMINI_API_KEY),
+        run: async (signal) => {
+          const response = await postJsonOrThrow(
+            "Gemini",
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+            { "x-goog-api-key": process.env.GEMINI_API_KEY! },
+            {
+              contents: buildGeminiContents(options.messages),
+              generationConfig: {
+                temperature,
+                responseMimeType: isJson ? "application/json" : "text/plain",
+              },
+            },
+            signal
+          );
+          const data = await response.json();
+          return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        },
       },
-      retryOpts
-    );
+      {
+        name: "OpenAI",
+        model: openaiModel,
+        enabled: Boolean(process.env.OPENAI_API_KEY),
+        run: async (signal) => {
+          const response = await postJsonOrThrow(
+            "OpenAI",
+            "https://api.openai.com/v1/chat/completions",
+            { Authorization: `Bearer ${process.env.OPENAI_API_KEY!}` },
+            {
+              model: openaiModel,
+              messages: options.messages,
+              temperature,
+              response_format: isJson ? { type: "json_object" } : undefined,
+            },
+            signal
+          );
+          const data = await response.json();
+          return data.choices?.[0]?.message?.content || "";
+        },
+      },
+    ],
+    options.modelType,
+    "chat",
+    options
+  );
 
-    if (res.ok) return { content: res.value, provider: "OpenAI", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  throw new ProviderGatewayError({
-    message:
-      failures.length > 0
-        ? `All model providers failed (${failures.map((f) => `${f.provider}:${f.category}`).join(", ")})`
-        : "No AI model provider API keys configured.",
-    category: "all_failed",
-    attempts: failures.reduce((sum, f) => sum + f.attempts, 0),
-    cause: failures[failures.length - 1],
-  });
+  return { content: value, provider, modelUsed };
 }
 
 /**
- * Resilient streaming completion generator with timeout, bounded retries, and automatic provider fallback.
+ * Resilient streaming completion generator with deadline budget, Retry-After backoff, and provider fallback.
  */
-export async function getStreamCompletion(options: {
-  messages: Message[];
-  temperature?: number;
-  modelType: ModelType;
-  timeoutMs?: number;
-  retryBaseDelayMs?: number;
-}): Promise<{ stream: ReadableStream; provider: string; modelUsed: string }> {
+export async function getStreamCompletion(
+  options: {
+    messages: Message[];
+    temperature?: number;
+    modelType: ModelType;
+  } & GatewayOverrides
+): Promise<{ stream: ReadableStream; provider: string; modelUsed: string }> {
   const temperature = options.temperature ?? 0.7;
-  const retryOpts = {
-    timeoutMs: options.timeoutMs,
-    retryBaseDelayMs: options.retryBaseDelayMs,
-  };
-  const failures: ProviderGatewayError[] = [];
 
-  if (process.env.GROQ_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.GROQ.PRIMARY : MODELS.GROQ.FAST;
-    const groq = getGroqClient();
-    const res = await runWithRetryAndTimeout(
-      "Groq",
-      options.modelType,
-      async (signal) => {
-        const chatCompletion = await groq.chat.completions.create(
-          {
-            model,
-            messages: options.messages,
-            temperature,
-            stream: true,
-          },
-          { signal }
-        );
+  const groqModel = options.modelType === "PRIMARY" ? MODELS.GROQ.PRIMARY : MODELS.GROQ.FAST;
+  const geminiModel = options.modelType === "PRIMARY" ? MODELS.GEMINI.PRIMARY : MODELS.GEMINI.FAST;
+  const openaiModel = options.modelType === "PRIMARY" ? MODELS.OPENAI.PRIMARY : MODELS.OPENAI.FAST;
 
-        const encoder = new TextEncoder();
-        return new ReadableStream({
-          async start(controller) {
-            try {
-              for await (const chunk of chatCompletion) {
-                const text = chunk.choices[0]?.delta?.content || "";
-                if (text) controller.enqueue(encoder.encode(text));
+  const { value, provider, modelUsed } = await executeProviderChain<ReadableStream>(
+    [
+      {
+        name: "Groq",
+        model: groqModel,
+        enabled: Boolean(process.env.GROQ_API_KEY),
+        run: async (signal) => {
+          const chatCompletion = await getGroqClient().chat.completions.create(
+            {
+              model: groqModel,
+              messages: options.messages,
+              temperature,
+              stream: true,
+            },
+            { signal }
+          );
+
+          const encoder = new TextEncoder();
+          return new ReadableStream({
+            async start(controller) {
+              try {
+                for await (const chunk of chatCompletion) {
+                  const text = chunk.choices[0]?.delta?.content || "";
+                  if (text) controller.enqueue(encoder.encode(text));
+                }
+              } catch (err) {
+                controller.error(err);
+              } finally {
+                controller.close();
               }
-            } catch (err) {
-              controller.error(err);
-            } finally {
-              controller.close();
-            }
-          },
-        });
+            },
+          });
+        },
       },
-      retryOpts
-    );
-
-    if (res.ok) return { stream: res.value, provider: "Groq", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  if (process.env.GEMINI_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.GEMINI.PRIMARY : MODELS.GEMINI.FAST;
-    const apiKey = process.env.GEMINI_API_KEY;
-    const res = await runWithRetryAndTimeout(
-      "Gemini",
-      options.modelType,
-      async (signal) => {
-        const response = await postJsonOrThrow(
-          "Gemini",
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
-          { "x-goog-api-key": apiKey },
-          {
-            contents: buildGeminiContents(options.messages),
-            generationConfig: { temperature },
-          },
-          signal
-        );
-        if (!response.body) {
-          throw new HttpStatusError("Gemini", 502, "Empty streaming response body");
-        }
-        return createSSETextStream(
-          response.body,
-          (dataJson) => dataJson.candidates?.[0]?.content?.parts?.[0]?.text || ""
-        );
+      {
+        name: "Gemini",
+        model: geminiModel,
+        enabled: Boolean(process.env.GEMINI_API_KEY),
+        run: async (signal) => {
+          const response = await postJsonOrThrow(
+            "Gemini",
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:streamGenerateContent?alt=sse`,
+            { "x-goog-api-key": process.env.GEMINI_API_KEY! },
+            {
+              contents: buildGeminiContents(options.messages),
+              generationConfig: { temperature },
+            },
+            signal
+          );
+          if (!response.body) {
+            throw new HttpStatusError("Gemini", 502, "Empty streaming response body", response.headers);
+          }
+          return createSSETextStream(
+            response.body,
+            (dataJson) => dataJson.candidates?.[0]?.content?.parts?.[0]?.text || ""
+          );
+        },
       },
-      retryOpts
-    );
-
-    if (res.ok) return { stream: res.value, provider: "Gemini", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  if (process.env.OPENAI_API_KEY) {
-    const model = options.modelType === "PRIMARY" ? MODELS.OPENAI.PRIMARY : MODELS.OPENAI.FAST;
-    const apiKey = process.env.OPENAI_API_KEY;
-    const res = await runWithRetryAndTimeout(
-      "OpenAI",
-      options.modelType,
-      async (signal) => {
-        const response = await postJsonOrThrow(
-          "OpenAI",
-          "https://api.openai.com/v1/chat/completions",
-          { Authorization: `Bearer ${apiKey}` },
-          {
-            model,
-            messages: options.messages,
-            temperature,
-            stream: true,
-          },
-          signal
-        );
-        if (!response.body) {
-          throw new HttpStatusError("OpenAI", 502, "Empty streaming response body");
-        }
-        return createSSETextStream(
-          response.body,
-          (dataJson) => dataJson.choices?.[0]?.delta?.content || ""
-        );
+      {
+        name: "OpenAI",
+        model: openaiModel,
+        enabled: Boolean(process.env.OPENAI_API_KEY),
+        run: async (signal) => {
+          const response = await postJsonOrThrow(
+            "OpenAI",
+            "https://api.openai.com/v1/chat/completions",
+            { Authorization: `Bearer ${process.env.OPENAI_API_KEY!}` },
+            {
+              model: openaiModel,
+              messages: options.messages,
+              temperature,
+              stream: true,
+            },
+            signal
+          );
+          if (!response.body) {
+            throw new HttpStatusError("OpenAI", 502, "Empty streaming response body", response.headers);
+          }
+          return createSSETextStream(
+            response.body,
+            (dataJson) => dataJson.choices?.[0]?.delta?.content || ""
+          );
+        },
       },
-      retryOpts
-    );
+    ],
+    options.modelType,
+    "streaming",
+    options
+  );
 
-    if (res.ok) return { stream: res.value, provider: "OpenAI", modelUsed: model };
-    failures.push(res.error);
-  }
-
-  throw new ProviderGatewayError({
-    message:
-      failures.length > 0
-        ? `All streaming model providers failed (${failures.map((f) => `${f.provider}:${f.category}`).join(", ")})`
-        : "No streaming AI model provider API keys configured.",
-    category: "all_failed",
-    attempts: failures.reduce((sum, f) => sum + f.attempts, 0),
-    cause: failures[failures.length - 1],
-  });
+  return { stream: value, provider, modelUsed };
 }
