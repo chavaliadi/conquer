@@ -5,7 +5,6 @@ import { sessions, messages, users, progress } from "@/lib/db/schema";
 import { eq, asc, and } from "drizzle-orm";
 import { getInterviewerPrompt } from "@/lib/prompts/interviewer";
 import { getChatCompletion, getStreamCompletion } from "@/lib/ai/provider";
-import { retrieveRelevantResumeContext } from "@/lib/ai/rag";
 import { TRACK_GRAPHS } from "@/lib/ai/graphs";
 
 function getMessageText(message: any): string {
@@ -63,18 +62,6 @@ export async function POST(req: Request) {
     // Fetch user's resume for resume-aware prompting
     const [userRecord] = await db.select().from(users).where(eq(users.id, userId));
     const fullResumeText = userRecord?.resumeText || undefined;
-    let relevantResumeContext: string | undefined = undefined;
-
-    if (session.isResumeAware && fullResumeText) {
-      // Use candidate's last answer + topic as the query for RAG
-      const query = `${session.topic}. Candidate last answer: ${getMessageText(lastMessage)}`;
-      try {
-        relevantResumeContext = await retrieveRelevantResumeContext(userId, fullResumeText, query);
-      } catch (err) {
-        console.error("[INTERVIEW_RAG_ERROR] Failed to retrieve context:", err);
-        relevantResumeContext = fullResumeText.slice(0, 1500); // fallback
-      }
-    }
 
     // Save user's message to DB
     await db.insert(messages).values({
@@ -126,7 +113,7 @@ export async function POST(req: Request) {
     const basePrompt = getInterviewerPrompt({
       topic: session.topic,
       difficulty: activeDifficulty,
-      resumeText: relevantResumeContext,
+      resumeText: session.isResumeAware ? fullResumeText : undefined,
       mode: session.mode as any,
       subTopic: session.subTopic,
       weakAreas,
@@ -208,6 +195,9 @@ export async function POST(req: Request) {
       modelType: session.mode === "QUICK_FIRE" ? "FAST" : "PRIMARY",
       messages: finalMessages,
     });
+    console.log(
+      `[INTERVIEW_STREAM] sessionId=${sessionId} turnNumber=${userTurnNumber + 1} provider=${provider} modelUsed=${modelUsed}`
+    );
 
     let aiContent = "";
     const encoder = new TextEncoder();

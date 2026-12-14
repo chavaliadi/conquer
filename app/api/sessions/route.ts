@@ -6,7 +6,6 @@ import { eq, desc, and } from "drizzle-orm";
 
 import { getInterviewerPrompt, getRandomSubTopic } from "@/lib/prompts/interviewer";
 import { getChatCompletion } from "@/lib/ai/provider";
-import { retrieveRelevantResumeContext } from "@/lib/ai/rag";
 import { getStartingConcept, TRACK_GRAPHS } from "@/lib/ai/graphs";
 
 export async function POST(req: Request) {
@@ -37,10 +36,9 @@ export async function POST(req: Request) {
       set: { email, name, updatedAt: new Date() }
     });
 
-    // Fetch user's resume (if any) and retrieve relevant context using RAG
+    // Fetch user's resume (if any) for resume-aware prompting
     const [userRecord] = await db.select().from(users).where(eq(users.id, userId));
     const fullResumeText = userRecord?.resumeText || undefined;
-    let relevantResumeContext: string | undefined = undefined;
 
     // Resolve resume-awareness here rather than trusting every caller to send it.
     // An explicit false opts out; anything else falls back to "do we have a resume".
@@ -50,16 +48,6 @@ export async function POST(req: Request) {
     let finalSubTopic = subTopic;
     if (!finalSubTopic && !finalResumeAware && (mode === "STANDARD" || mode === "QUICK_FIRE")) {
       finalSubTopic = getRandomSubTopic(topic);
-    }
-
-    if (finalResumeAware && fullResumeText) {
-      const query = `${topic} ${finalSubTopic || ""}`;
-      try {
-        relevantResumeContext = await retrieveRelevantResumeContext(userId, fullResumeText, query);
-      } catch (err) {
-        console.error("[SESSIONS_RAG_ERROR] Failed to retrieve context:", err);
-        relevantResumeContext = fullResumeText.slice(0, 1500); // fallback
-      }
     }
 
     // Fetch weak areas if in WEAKNESS_TRAINER mode
@@ -98,7 +86,7 @@ export async function POST(req: Request) {
     const basePrompt = getInterviewerPrompt({
       topic,
       difficulty,
-      resumeText: relevantResumeContext,
+      resumeText: finalResumeAware ? fullResumeText : undefined,
       mode,
       subTopic: finalSubTopic,
       weakAreas,
