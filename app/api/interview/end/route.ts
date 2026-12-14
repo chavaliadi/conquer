@@ -3,13 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { sessions, messages, progress } from "@/lib/db/schema";
 import { eq, and, asc } from "drizzle-orm";
-import Groq from "groq-sdk";
 import { EVALUATION_PROMPT } from "@/lib/prompts/interviewer";
-import { PRIMARY_MODEL } from "@/lib/ai/provider";
-
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
+import { getChatCompletion } from "@/lib/ai/provider";
 
 function cleanJsonString(str: string): string {
   const match = str.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
@@ -68,16 +63,16 @@ export async function POST(req: Request) {
       .map((m) => `${m.role === "user" ? "Candidate" : "Interviewer"}: ${m.content}`)
       .join("\n\n");
 
-    const evaluationResponse = await groq.chat.completions.create({
-      model: PRIMARY_MODEL,
+    const evaluationResponse = await getChatCompletion({
+      modelType: "PRIMARY",
       messages: [
         { role: "system", content: EVALUATION_PROMPT },
         { role: "user", content: `Here is the interview transcript for a ${session.difficulty} difficulty session on "${session.topic}":\n\n${transcriptText}` },
       ],
-      response_format: { type: "json_object" },
+      responseFormat: "json_object",
     });
 
-    const reportContent = evaluationResponse.choices[0]?.message?.content || "";
+    const reportContent = evaluationResponse.content || "";
     let parsedReport;
     try {
       const cleanedJson = cleanJsonString(reportContent);

@@ -195,6 +195,9 @@ export async function POST(req: Request) {
       modelType: session.mode === "QUICK_FIRE" ? "FAST" : "PRIMARY",
       messages: finalMessages,
     });
+    console.log(
+      `[INTERVIEW_STREAM] sessionId=${sessionId} turnNumber=${userTurnNumber + 1} provider=${provider} modelUsed=${modelUsed}`
+    );
 
     let aiContent = "";
     const encoder = new TextEncoder();
