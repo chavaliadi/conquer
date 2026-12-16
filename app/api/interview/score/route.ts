@@ -5,29 +5,19 @@ import { sessions, messages } from "@/lib/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { getChatCompletion } from "@/lib/ai/provider";
 import { getNextConceptNode } from "@/lib/ai/graphs";
+import {
+  blendAnswerScore,
+  cleanJsonString,
+  computeCodeScore,
+  computeLengthScore,
+  computeStarScore,
+  detectQuestionMode,
+  evaluateFastPath,
+} from "@/lib/ai/scoring";
 import { apiError, handleRouteError, parseJsonBody, validationError } from "@/lib/api/errors";
 import { scorePostSchema } from "@/lib/validation/schemas";
 
 export const maxDuration = 60;
-
-function cleanJsonString(str: string): string {
-  const match = str.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  return match ? match[1].trim() : str.trim();
-}
-
-// Low-effort response list (lowercase trimmed matches)
-const GREETINGS = new Set(["hello", "hi", "hey", "yo", "sup", "greetings", "good morning", "good afternoon", "good evening", "test"]);
-const REFUSALS = new Set([
-  "idk", "no idea", "i dont know", "i don't know", 
-  "not sure", "dont know", "don't know", 
-  "skip", "next", "i can't answer", "i cant answer"
-]);
-// Words that carry no technical content on their own. Checked as whole words,
-// and only when the entire answer is made of them.
-const FILLER = new Set([
-  "ok", "okay", "k", "yes", "yeah", "yep", "ya", "no", "nope", "nah",
-  "sure", "fine", "right", "correct", "maybe", "hmm", "um", "umm", "idk",
-]);
 
 export async function POST(req: Request) {
   try {
@@ -69,33 +59,12 @@ export async function POST(req: Request) {
     }
 
     const rawResponse = userMessage.content.trim();
-    const cleanResponse = rawResponse.toLowerCase();
 
     // 1. FAST PATH: Low-effort responses / greetings / blank answers
-    // Match whole words only. A substring test fires on real answers:
-    // "NoSQL" and "Monolith" contain "no", "Hashing" contains "hi".
-    const words = cleanResponse
-      .replace(/['’]/g, "")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim()
-      .split(" ")
-      .filter(Boolean);
-    const normalized = words.join(" ");
-    const isFillerOnly =
-      words.length > 0 && words.length <= 3 && words.every((w) => FILLER.has(w));
-
-    if (
-      !rawResponse ||
-      rawResponse.length < 3 ||
-      GREETINGS.has(normalized) ||
-      REFUSALS.has(normalized) ||
-      isFillerOnly
-    ) {
-      const isGreeting = GREETINGS.has(normalized) || words.some((w) => GREETINGS.has(w));
-      const score = 0.0;
-      const feedback = isGreeting
-        ? "Please refrain from using greetings or conversational filler; focus on answering the technical question directly."
-        : "Please provide a constructive response to the question rather than deferring or refusing to answer.";
+    const fastPath = evaluateFastPath(rawResponse);
+    if (fastPath.isFastPath) {
+      const score = fastPath.score;
+      const feedback = fastPath.feedback;
 
       // Update message record
       await db
@@ -122,51 +91,13 @@ export async function POST(req: Request) {
     const questionContent = questionMessage?.content || "Introduce yourself and state your track.";
 
     // 2. DETERMINISTIC METRICS
-    
-    // 2a. Length Metric (0.0 - 10.0)
-    let lengthScore = 0.0;
-    const charCount = rawResponse.length;
-    if (charCount < 20) lengthScore = 1.0;
-    else if (charCount < 60) lengthScore = 4.0;
-    else if (charCount < 180) lengthScore = 7.0;
-    else if (charCount < 350) lengthScore = 9.0;
-    else lengthScore = 10.0;
-
-    // 2b. STAR Format Metric (For Behavioral)
-    let starScore = 0.0;
-    const isBehavioral = session.topic.toLowerCase() === "behavioral";
-    
-    if (isBehavioral) {
-      let starHits = 0;
-      
-      // S/T: Situation/Task keywords
-      const hasST = /\b(project|client|problem|task|situation|team|company|role|required|needed)\b/i.test(rawResponse);
-      if (hasST) starHits += 1;
-      
-      // A: Action keywords
-      const hasA = /\b(i built|i created|i implemented|i analyzed|i optimized|i refactored|i designed|i led|i took action|i set up)\b/i.test(rawResponse);
-      if (hasA) starHits += 1;
-      
-      // R: Result keywords
-      const hasR = /\b(resulted in|outcome|impact|saved|increased|decreased|improved|reduced|delivered|succeeded)\b/i.test(rawResponse);
-      if (hasR) starHits += 1;
-      
-      // Metrics / Specificity (numbers, metrics)
-      const hasMetrics = /\b\d+(?:%|\s*percent|\s*seconds|\s*ms|\s*users|\s*engineers|\s*x|\s*kb|\s*mb|\s*gb|\s*days|\s*weeks|\s*months|\s*hours)\b/i.test(rawResponse);
-      if (hasMetrics) starHits += 1;
-      
-      starScore = starHits * 2.5; // Scale to 0.0 - 10.0
-    }
-
-    // 2c. Code Presence Metric
-    const isTechnical = ["data structures & algorithms", "frontend/backend", "system design"].includes(session.topic.toLowerCase());
-    const asksForCode = /\b(code|implement|function|write|syntax|snippet|develop|program|method|class)\b/i.test(questionContent);
-    let codeScore = 0.0;
-    const hasCodeBlock = rawResponse.includes("```");
-    
-    if (isTechnical && asksForCode) {
-      codeScore = hasCodeBlock ? 10.0 : 0.0;
-    }
+    const lengthScore = computeLengthScore(rawResponse);
+    const { isBehavioral, isTechnical, asksForCode } = detectQuestionMode(
+      session.topic,
+      questionContent
+    );
+    const starScore = isBehavioral ? computeStarScore(rawResponse) : 0.0;
+    const codeScore = computeCodeScore(rawResponse, isTechnical, asksForCode);
 
     // 3. ADVANCED LLM GRADING (Llama 3.3 70B via Gateway)
     const scoringResponse = await getChatCompletion({
@@ -207,21 +138,15 @@ export async function POST(req: Request) {
     const feedback = parsedResult.feedback || "";
 
     // 4. SCORE BLENDING
-    let finalScore = llmScore;
-    
-    if (isBehavioral) {
-      // 70% LLM, 15% STAR compliance, 15% length
-      finalScore = (llmScore * 0.7) + (starScore * 0.15) + (lengthScore * 0.15);
-    } else if (isTechnical && asksForCode) {
-      // 70% LLM, 15% Code Presence, 15% length
-      finalScore = (llmScore * 0.7) + (codeScore * 0.15) + (lengthScore * 0.15);
-    } else {
-      // 80% LLM, 20% length
-      finalScore = (llmScore * 0.8) + (lengthScore * 0.2);
-    }
-
-    // Clamp score and round to 1 decimal place
-    const score = Math.max(0.0, Math.min(10.0, parseFloat(finalScore.toFixed(1))));
+    const score = blendAnswerScore({
+      llmScore,
+      lengthScore,
+      starScore,
+      codeScore,
+      isBehavioral,
+      isTechnical,
+      asksForCode,
+    });
 
     // 5. ADAPTIVE ENGINE: DYNAMIC DIFFICULTY & GRAPH TRANSITION
     
