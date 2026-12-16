@@ -6,6 +6,9 @@ import { eq, asc, and } from "drizzle-orm";
 import { getInterviewerPrompt } from "@/lib/prompts/interviewer";
 import { getChatCompletion, getStreamCompletion } from "@/lib/ai/provider";
 import { TRACK_GRAPHS } from "@/lib/ai/graphs";
+import { apiError, handleRouteError, parseJsonBody, validationError } from "@/lib/api/errors";
+import { interviewPostSchema, uuidSchema } from "@/lib/validation/schemas";
+import { z } from "zod";
 
 export const maxDuration = 60;
 
@@ -25,16 +28,26 @@ function getMessageText(message: any): string {
 
 export async function POST(req: Request) {
   try {
+    // Budget the whole request, not each gateway call. maxDuration is 60s, and this
+    // route can make two sequential model calls plus stream a body and write to the DB.
+    const requestDeadline = Date.now() + 45_000;
+
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
-    const { messages: chatMessages, sessionId, customPersona } = await req.json();
-
-    if (!sessionId || !chatMessages || chatMessages.length === 0) {
-      return new NextResponse("Missing parameters", { status: 400 });
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
+
+    const parsed = interviewPostSchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return validationError(parsed.error);
+    }
+
+    const { messages: chatMessages, sessionId, customPersona } = parsed.data;
 
     // Verify session belongs to user
     const [session] = await db
@@ -43,11 +56,11 @@ export async function POST(req: Request) {
       .where(eq(sessions.id, sessionId));
 
     if (!session || session.userId !== userId) {
-      return new NextResponse("Session not found or access denied", { status: 404 });
+      return apiError(404, "not_found", "Session not found or access denied");
     }
 
     if (session.status !== "ACTIVE") {
-      return new NextResponse("Interview is already completed", { status: 400 });
+      return apiError(400, "bad_request", "Interview is already completed");
     }
 
     const lastMessage = chatMessages[chatMessages.length - 1];
@@ -152,6 +165,7 @@ export async function POST(req: Request) {
         // Run a fast, non-streaming Llama 3.1 8B call to summarize history
         const summaryResponse = await getChatCompletion({
           modelType: "FAST",
+          budgetMs: Math.min(10_000, requestDeadline - Date.now()),
           messages: [
             {
               role: "system",
@@ -195,6 +209,7 @@ export async function POST(req: Request) {
     // Call LLM for the streaming turn
     const { stream: originalStream, provider, modelUsed } = await getStreamCompletion({
       modelType: session.mode === "QUICK_FIRE" ? "FAST" : "PRIMARY",
+      budgetMs: Math.max(5_000, requestDeadline - Date.now()),
       messages: finalMessages,
     });
     console.log(
@@ -251,8 +266,7 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    console.error("[INTERVIEW_POST_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[INTERVIEW_POST_ERROR]", error);
   }
 }
 
@@ -260,15 +274,19 @@ export async function GET(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const { searchParams } = new URL(req.url);
-    const sessionId = searchParams.get("sessionId");
+    const parsedQuery = z
+      .object({ sessionId: uuidSchema })
+      .safeParse({ sessionId: searchParams.get("sessionId") });
 
-    if (!sessionId) {
-      return new NextResponse("Missing session ID", { status: 400 });
+    if (!parsedQuery.success) {
+      return validationError(parsedQuery.error);
     }
+
+    const { sessionId } = parsedQuery.data;
 
     // Verify session belongs to user
     const [session] = await db
@@ -277,7 +295,7 @@ export async function GET(req: Request) {
       .where(eq(sessions.id, sessionId));
 
     if (!session || session.userId !== userId) {
-      return new NextResponse("Session not found or access denied", { status: 404 });
+      return apiError(404, "not_found", "Session not found or access denied");
     }
 
     // Load past messages
@@ -289,8 +307,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json(pastMessages);
   } catch (error) {
-    console.error("[INTERVIEW_GET_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[INTERVIEW_GET_ERROR]", error);
   }
 }
 

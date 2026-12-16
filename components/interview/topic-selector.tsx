@@ -148,7 +148,8 @@ export default function TopicSelector() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create session");
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || "Failed to create session");
       }
 
       const session = await response.json();

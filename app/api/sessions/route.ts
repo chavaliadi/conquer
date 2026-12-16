@@ -7,6 +7,9 @@ import { eq, desc, and } from "drizzle-orm";
 import { getInterviewerPrompt, getRandomSubTopic } from "@/lib/prompts/interviewer";
 import { getChatCompletion } from "@/lib/ai/provider";
 import { getStartingConcept, TRACK_GRAPHS } from "@/lib/ai/graphs";
+import { apiError, handleRouteError, parseJsonBody, validationError } from "@/lib/api/errors";
+import { createSessionSchema, uuidSchema } from "@/lib/validation/schemas";
+import { z } from "zod";
 
 export const maxDuration = 60;
 
@@ -14,15 +17,20 @@ export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
-    const body = await req.json();
-    const { topic, difficulty, mode = "STANDARD", subTopic = null, isResumeAware } = body;
-
-    if (!topic || !difficulty) {
-      return new NextResponse("Missing topic or difficulty", { status: 400 });
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
+
+    const parsed = createSessionSchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return validationError(parsed.error);
+    }
+
+    const { topic, difficulty, mode, subTopic, isResumeAware } = parsed.data;
 
     // Sync Clerk User with DB
     const clerkUser = await currentUser();
@@ -124,8 +132,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(newSession);
   } catch (error) {
-    console.error("[SESSIONS_POST_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[SESSIONS_POST_ERROR]", error);
   }
 }
 
@@ -133,20 +140,28 @@ export async function GET(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const { searchParams } = new URL(req.url);
-    const sessionId = searchParams.get("sessionId");
+    const rawSessionId = searchParams.get("sessionId");
 
-    if (sessionId) {
+    if (rawSessionId !== null) {
+      const parsedQuery = z
+        .object({ sessionId: uuidSchema })
+        .safeParse({ sessionId: rawSessionId });
+
+      if (!parsedQuery.success) {
+        return validationError(parsedQuery.error);
+      }
+
       const [session] = await db
         .select()
         .from(sessions)
-        .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+        .where(and(eq(sessions.id, parsedQuery.data.sessionId), eq(sessions.userId, userId)));
 
       if (!session) {
-        return new NextResponse("Session not found", { status: 404 });
+        return apiError(404, "not_found", "Session not found");
       }
 
       return NextResponse.json(session);
@@ -160,8 +175,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json(userSessions);
   } catch (error) {
-    console.error("[SESSIONS_GET_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[SESSIONS_GET_ERROR]", error);
   }
 }
 
@@ -169,15 +183,19 @@ export async function DELETE(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const { searchParams } = new URL(req.url);
-    const sessionId = searchParams.get("sessionId");
+    const parsedQuery = z
+      .object({ sessionId: uuidSchema })
+      .safeParse({ sessionId: searchParams.get("sessionId") });
 
-    if (!sessionId) {
-      return new NextResponse("Missing session ID", { status: 400 });
+    if (!parsedQuery.success) {
+      return validationError(parsedQuery.error);
     }
+
+    const { sessionId } = parsedQuery.data;
 
     // Delete session from DB ( cascade-deletes related messages in Postgres automatically )
     await db
@@ -186,7 +204,6 @@ export async function DELETE(req: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[SESSIONS_DELETE_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[SESSIONS_DELETE_ERROR]", error);
   }
 }

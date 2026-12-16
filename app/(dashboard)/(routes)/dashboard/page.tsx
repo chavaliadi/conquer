@@ -114,7 +114,8 @@ export default function DashboardPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to start weakness trainer session");
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || "Failed to start weakness trainer session");
       }
 
       const session = await response.json();

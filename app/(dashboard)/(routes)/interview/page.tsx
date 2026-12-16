@@ -202,7 +202,8 @@ export default function InterviewPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to evaluate interview");
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || "Failed to evaluate interview");
       }
 
       const updatedSession = await response.json();
@@ -210,7 +211,11 @@ export default function InterviewPage() {
       endSession("COMPLETED");
     } catch (error) {
       console.error("Failed to evaluate interview:", error);
-      alert("Something went wrong during evaluation. Please try again.");
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Something went wrong during evaluation. Please try again.";
+      alert(message);
       setTimerActive(true);
     } finally {
       setEvaluating(false);

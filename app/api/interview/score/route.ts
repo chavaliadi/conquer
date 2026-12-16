@@ -5,6 +5,8 @@ import { sessions, messages } from "@/lib/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { getChatCompletion } from "@/lib/ai/provider";
 import { getNextConceptNode } from "@/lib/ai/graphs";
+import { apiError, handleRouteError, parseJsonBody, validationError } from "@/lib/api/errors";
+import { scorePostSchema } from "@/lib/validation/schemas";
 
 export const maxDuration = 60;
 
@@ -31,14 +33,20 @@ export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
-    const { sessionId, turnNumber } = await req.json();
-
-    if (!sessionId || turnNumber === undefined) {
-      return new NextResponse("Missing parameters", { status: 400 });
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
+
+    const parsed = scorePostSchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return validationError(parsed.error);
+    }
+
+    const { sessionId, turnNumber } = parsed.data;
 
     // Verify session
     const [session] = await db
@@ -47,7 +55,7 @@ export async function POST(req: Request) {
       .where(eq(sessions.id, sessionId));
 
     if (!session || session.userId !== userId) {
-      return new NextResponse("Session not found or access denied", { status: 404 });
+      return apiError(404, "not_found", "Session not found or access denied");
     }
 
     // Find candidate's answer at turnNumber
@@ -57,7 +65,7 @@ export async function POST(req: Request) {
       .where(and(eq(messages.sessionId, sessionId), eq(messages.turnNumber, turnNumber)));
 
     if (!userMessage || userMessage.role !== "user") {
-      return new NextResponse("Message not found or invalid turn", { status: 404 });
+      return apiError(404, "not_found", "Message not found or invalid turn");
     }
 
     const rawResponse = userMessage.content.trim();
@@ -300,7 +308,6 @@ export async function POST(req: Request) {
       feedback,
     });
   } catch (error) {
-    console.error("[INTERVIEW_SCORE_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[INTERVIEW_SCORE_ERROR]", error);
   }
 }

@@ -5,6 +5,8 @@ import { sessions, messages, progress } from "@/lib/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { EVALUATION_PROMPT } from "@/lib/prompts/interviewer";
 import { getChatCompletion } from "@/lib/ai/provider";
+import { apiError, handleRouteError, parseJsonBody, validationError } from "@/lib/api/errors";
+import { endPostSchema } from "@/lib/validation/schemas";
 
 export const maxDuration = 60;
 
@@ -17,14 +19,20 @@ export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
-    const { sessionId, durationSeconds } = await req.json();
-
-    if (!sessionId) {
-      return new NextResponse("Missing session ID", { status: 400 });
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
+
+    const parsed = endPostSchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return validationError(parsed.error);
+    }
+
+    const { sessionId, durationSeconds } = parsed.data;
 
     // Verify session
     const [session] = await db
@@ -33,7 +41,7 @@ export async function POST(req: Request) {
       .where(eq(sessions.id, sessionId));
 
     if (!session || session.userId !== userId) {
-      return new NextResponse("Session not found or access denied", { status: 404 });
+      return apiError(404, "not_found", "Session not found or access denied");
     }
 
     if (session.status !== "ACTIVE") {
@@ -153,7 +161,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json(updatedSession);
   } catch (error) {
-    console.error("[INTERVIEW_END_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[INTERVIEW_END_ERROR]", error);
   }
 }
