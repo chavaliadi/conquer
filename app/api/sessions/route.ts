@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { users, sessions, messages, progress } from "@/lib/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 
 import { getInterviewerPrompt, getRandomSubTopic } from "@/lib/prompts/interviewer";
 import { getChatCompletion } from "@/lib/ai/provider";
@@ -197,10 +197,46 @@ export async function DELETE(req: Request) {
 
     const { sessionId } = parsedQuery.data;
 
-    // Delete session from DB ( cascade-deletes related messages in Postgres automatically )
-    await db
-      .delete(sessions)
+    const [targetSession] = await db
+      .select()
+      .from(sessions)
       .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+
+    if (!targetSession) {
+      return apiError(404, "not_found", "Session not found or access denied");
+    }
+
+    const remainingCondition = sql`${sessions.userId} = ${userId} AND ${sessions.topic} = ${targetSession.topic} AND ${sessions.status} = 'COMPLETED' AND ${sessions.overallScore} IS NOT NULL`;
+
+    // Delete session (cascades messages) and recompute/clean topic progress atomically via Neon batch transaction.
+    await db.batch([
+      db
+        .delete(sessions)
+        .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId))),
+      db
+        .update(progress)
+        .set({
+          sessionsCount: sql`(SELECT COUNT(*)::int FROM ${sessions} WHERE ${remainingCondition})`,
+          avgScore: sql`COALESCE((SELECT ROUND(AVG(${sessions.overallScore})::numeric, 2)::double precision FROM ${sessions} WHERE ${remainingCondition}), 0)`,
+          lastPracticed: sql`COALESCE((SELECT MAX(${sessions.createdAt}) FROM ${sessions} WHERE ${remainingCondition}), ${progress.lastPracticed})`,
+        })
+        .where(
+          and(
+            eq(progress.userId, userId),
+            eq(progress.topic, targetSession.topic),
+            sql`EXISTS (SELECT 1 FROM ${sessions} WHERE ${remainingCondition})`
+          )
+        ),
+      db
+        .delete(progress)
+        .where(
+          and(
+            eq(progress.userId, userId),
+            eq(progress.topic, targetSession.topic),
+            sql`NOT EXISTS (SELECT 1 FROM ${sessions} WHERE ${remainingCondition})`
+          )
+        ),
+    ]);
 
     return NextResponse.json({ success: true });
   } catch (error) {

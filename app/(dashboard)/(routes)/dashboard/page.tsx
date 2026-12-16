@@ -50,12 +50,15 @@ export default function DashboardPage() {
 
           // Calculate stats
           const completed = data.filter((s: any) => s.status === "COMPLETED");
+          const scored = completed.filter(
+            (s: any) => typeof s.overallScore === "number" && Number.isFinite(s.overallScore)
+          );
           const totalCompleted = completed.length;
-          
+
           let avg = "0.0";
-          if (totalCompleted > 0) {
-            const sum = completed.reduce((acc: number, curr: any) => acc + (curr.overallScore || 0), 0);
-            avg = (sum / totalCompleted).toFixed(1);
+          if (scored.length > 0) {
+            const sum = scored.reduce((acc: number, curr: any) => acc + curr.overallScore, 0);
+            avg = (sum / scored.length).toFixed(1);
           }
 
           const uniqueTopics = new Set(data.map((s: any) => s.topic));

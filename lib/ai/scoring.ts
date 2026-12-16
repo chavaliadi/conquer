@@ -202,3 +202,180 @@ export function blendAnswerScore(params: {
 
   return Math.max(0.0, Math.min(10.0, parseFloat(finalScore.toFixed(1))));
 }
+
+export type DifficultyLevel = "Easy" | "Medium" | "Hard";
+
+export function computeAdaptiveDifficulty(
+  scores: number[],
+  currentDifficulty: string | null | undefined
+): DifficultyLevel {
+  const current: DifficultyLevel =
+    currentDifficulty === "Easy" || currentDifficulty === "Medium" || currentDifficulty === "Hard"
+      ? currentDifficulty
+      : "Medium";
+
+  const lastTwoScores = scores.slice(-2);
+  if (lastTwoScores.length < 2) {
+    return current;
+  }
+
+  const runningAverage =
+    lastTwoScores.reduce((sum, val) => sum + val, 0) / lastTwoScores.length;
+
+  if (runningAverage >= 8.0 && current !== "Hard") {
+    return current === "Easy" ? "Medium" : "Hard";
+  }
+  if (runningAverage < 5.0 && current !== "Easy") {
+    return current === "Hard" ? "Medium" : "Easy";
+  }
+
+  return current;
+}
+
+export interface ParsedAnswerEvaluation {
+  score: number;
+  feedback: string;
+  profileDelta?: {
+    skill?: string;
+    status?: string;
+    reason?: string;
+  };
+}
+
+export function parseAnswerEvaluation(rawOutput: string): ParsedAnswerEvaluation | null {
+  try {
+    const parsed = JSON.parse(cleanJsonString(rawOutput));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    const rawScore = Number(parsed.score);
+    if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 10) {
+      return null;
+    }
+    const feedback = typeof parsed.feedback === "string" ? parsed.feedback : "";
+    const profileDelta =
+      typeof parsed.profileDelta === "object" &&
+      parsed.profileDelta !== null &&
+      !Array.isArray(parsed.profileDelta)
+        ? parsed.profileDelta
+        : undefined;
+
+    return {
+      score: rawScore,
+      feedback,
+      profileDelta,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface ParsedFinalEvaluation {
+  overallScore: number;
+  dimensionScores: Record<string, number>;
+  strengths: string[];
+  gaps: string[];
+  suggestions: string[];
+  topicsNotCovered: string[];
+}
+
+export function parseFinalEvaluation(rawOutput: string): ParsedFinalEvaluation | null {
+  try {
+    const parsed = JSON.parse(cleanJsonString(rawOutput));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    const overallScore = Number(parsed.overallScore);
+    if (!Number.isFinite(overallScore) || overallScore < 0 || overallScore > 10) {
+      return null;
+    }
+    if (
+      typeof parsed.dimensionScores !== "object" ||
+      parsed.dimensionScores === null ||
+      Array.isArray(parsed.dimensionScores)
+    ) {
+      return null;
+    }
+    if (!Array.isArray(parsed.strengths) || !Array.isArray(parsed.gaps) || !Array.isArray(parsed.suggestions)) {
+      return null;
+    }
+
+    return {
+      overallScore: parseFloat(overallScore.toFixed(2)),
+      dimensionScores: parsed.dimensionScores,
+      strengths: parsed.strengths.filter((s: unknown): s is string => typeof s === "string"),
+      gaps: parsed.gaps.filter((s: unknown): s is string => typeof s === "string"),
+      suggestions: parsed.suggestions.filter((s: unknown): s is string => typeof s === "string"),
+      topicsNotCovered: Array.isArray(parsed.topicsNotCovered)
+        ? parsed.topicsNotCovered.filter((s: unknown): s is string => typeof s === "string")
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function tokenizeConceptTerms(value: string): string[] {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+export function clearResolvedWeakAreas(
+  weakAreas: string[],
+  resolvedConcepts: string[],
+  newStrengths: string[] = []
+): string[] {
+  if (weakAreas.length === 0 || (resolvedConcepts.length === 0 && newStrengths.length === 0)) {
+    return weakAreas;
+  }
+
+  const resolvedTokenSets = resolvedConcepts
+    .map(tokenizeConceptTerms)
+    .filter((tokens) => tokens.length > 0);
+  const strengthLowerSet = new Set(newStrengths.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const resolvedExactSet = new Set(
+    resolvedConcepts.map((c) => c.trim().toLowerCase()).filter(Boolean)
+  );
+
+  return weakAreas.filter((weak) => {
+    const trimmedLower = weak.trim().toLowerCase();
+    if (!trimmedLower) return false;
+    if (strengthLowerSet.has(trimmedLower) || resolvedExactSet.has(trimmedLower)) {
+      return false;
+    }
+
+    const weakTokens = new Set(tokenizeConceptTerms(weak));
+    const matchesResolvedConcept = resolvedTokenSets.some((tokens) =>
+      tokens.every((t) => weakTokens.has(t))
+    );
+    return !matchesResolvedConcept;
+  });
+}
+
+export function mergeRecentItems(
+  existing: string[],
+  incoming: string[],
+  maxItems = 10
+): string[] {
+  const incomingLower = new Set(incoming.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const keptExisting = existing.filter((item) => {
+    const norm = item.trim().toLowerCase();
+    return Boolean(norm) && !incomingLower.has(norm);
+  });
+
+  const dedupedIncoming: string[] = [];
+  const seenIncoming = new Set<string>();
+  for (const item of incoming) {
+    const trimmed = item.trim();
+    const norm = trimmed.toLowerCase();
+    if (trimmed && !seenIncoming.has(norm)) {
+      seenIncoming.add(norm);
+      dedupedIncoming.push(trimmed);
+    }
+  }
+
+  return [...keptExisting, ...dedupedIncoming].slice(-maxItems);
+}

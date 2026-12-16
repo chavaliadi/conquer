@@ -29,8 +29,8 @@ describe("Concept graphs", () => {
     expect(getStartingConcept("Unknown Track", "Easy")).toBe("");
   });
 
-  // Bug 1 (fixed in Commit 3): all 7 root nodes are Easy, so Hard falls back to Easy root[0].
-  it.skip("Bug 1: getStartingConcept selects an appropriate starting concept for Medium and Hard difficulty", () => {
+  // Bug 1: Hard and Medium sessions should start at a difficulty-appropriate concept node.
+  it("Bug 1: getStartingConcept selects an appropriate starting concept for Medium and Hard difficulty", () => {
     for (const track of Object.keys(TRACK_GRAPHS)) {
       const graph = TRACK_GRAPHS[track];
       const hardStart = getStartingConcept(track, "Hard");
@@ -94,40 +94,46 @@ describe("Concept graphs", () => {
       );
     });
 
-    it("returns currentConcept when the graph is completely exhausted or currentConcept is missing", () => {
-      const allBehavioral = Object.keys(TRACK_GRAPHS["behavioral"]);
-      expect(getNextConceptNode("behavioral", "Retrospective", 9.0, allBehavioral)).toBe(
-        "Retrospective"
-      );
+    // Bug 3: Exhausting the final leaf completes it and returns null so the prompt unpins.
+    it("Bug 3: completes the final leaf and returns null when the graph is exhausted", () => {
+      const preLeafCompleted = [
+        "SituationTask",
+        "ActionOwnership",
+        "MeasurableResult",
+      ];
+      expect(getNextConceptNode("behavioral", "Retrospective", 9.0, preLeafCompleted)).toBeNull();
 
-      // Missing concept node
+      // Missing concept node stays unchanged
       expect(getNextConceptNode("system design", "NonExistentConcept", 8.5, [])).toBe(
         "NonExistentConcept"
       );
       expect(getNextConceptNode("unknown track", "HashingBasics", 8.5, [])).toBe("HashingBasics");
     });
 
-    // Bug 2 (fixed in Commit 3): alternating <5.0 and >=7.0 scores bounce indefinitely between parent and child.
-    it.skip("Bug 2: prevents parent-child oscillation under alternating low and high scores", () => {
+    // Bug 2: alternating <5.0 and >=7.0 scores must not bounce indefinitely between parent and child.
+    it("Bug 2: prevents parent-child oscillation under alternating low and high scores", () => {
       const track = "data structures & algorithms";
-      let concept = "Collisions";
+      let concept: string | null = "Collisions";
       const visited: string[] = [concept];
       const completed: string[] = [];
 
       const scores = [3.0, 8.5, 3.0, 8.5, 3.0, 8.5];
       for (const s of scores) {
+        if (!concept) break;
         const next = getNextConceptNode(track, concept, s, completed);
-        if (s >= 7.0 && next !== concept) {
+        if (s >= 7.0) {
           completed.push(concept);
         }
         concept = next;
-        visited.push(concept);
+        if (concept) visited.push(concept);
       }
 
-      // Should not repeat the exact same parent/child ping-pong endlessly.
       const lastFour = visited.slice(-4);
       expect(
-        lastFour[0] === lastFour[2] && lastFour[1] === lastFour[3] && lastFour[0] !== lastFour[1]
+        lastFour.length === 4 &&
+          lastFour[0] === lastFour[2] &&
+          lastFour[1] === lastFour[3] &&
+          lastFour[0] !== lastFour[1]
       ).toBe(false);
     });
   });
