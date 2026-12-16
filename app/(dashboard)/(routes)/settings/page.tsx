@@ -64,7 +64,7 @@ export default function SettingsPage() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-8 space-y-10 pb-24 text-neutral-900 dark:text-neutral-100">
       {/* Header */}
-      <div className="border-b border-neutral-200 dark:border-neutral-850 pb-6 space-y-1">
+      <div className="border-b border-neutral-200 dark:border-neutral-800 pb-6 space-y-1">
         <h2 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-neutral-950 to-neutral-600 dark:from-white dark:to-neutral-400 bg-clip-text text-transparent">
           Settings
         </h2>
@@ -161,7 +161,7 @@ export default function SettingsPage() {
                         className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer select-none
                           ${isSelected
                             ? "bg-orange-600 border-orange-600 text-white shadow-md shadow-orange-600/10"
-                            : "bg-white dark:bg-neutral-950 border-neutral-300 dark:border-neutral-800 text-neutral-700 dark:text-muted-foreground hover:border-neutral-400 dark:hover:border-neutral-750"
+                            : "bg-white dark:bg-neutral-950 border-neutral-300 dark:border-neutral-800 text-neutral-700 dark:text-muted-foreground hover:border-neutral-400 dark:hover:border-neutral-700"
                           }`}
                       >
                         {diff}
@@ -283,9 +283,9 @@ export default function SettingsPage() {
             <motion.div
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
-              className="flex items-center gap-x-1.5 text-xs text-emerald-600 dark:text-emerald-450 font-medium"
+              className="flex items-center gap-x-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium"
             >
-              <CheckCircle className="w-4 h-4 text-emerald-550 dark:text-emerald-500" />
+              <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-500" />
               Settings updated successfully!
             </motion.div>
           )}

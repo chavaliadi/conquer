@@ -221,7 +221,7 @@ export default function TopicSelector() {
           <FileText className="w-4 h-4 text-neutral-500 shrink-0" />
           <p className="text-xs text-muted-foreground font-light leading-relaxed">
             Upload your resume in the{" "}
-            <a href="/resume" className="text-teal-500 dark:text-teal-400 font-semibold hover:text-teal-600 dark:hover:text-teal-350 transition animate-pulse">Resume Manager</a>{" "}
+            <a href="/resume" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:text-indigo-700 dark:hover:text-indigo-300 transition animate-pulse">Resume Manager</a>{" "}
             to enable Resume-Aware interviews tailored to your background.
           </p>
         </div>

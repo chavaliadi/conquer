@@ -271,7 +271,7 @@ export default function ResumePage() {
                 <div className="flex items-center justify-between border-t border-neutral-200 dark:border-neutral-800 pt-4">
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="text-xs font-semibold text-teal-400 hover:text-teal-350 transition cursor-pointer"
+                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition cursor-pointer"
                   >
                     Replace Resume
                   </button>
@@ -383,7 +383,7 @@ export default function ResumePage() {
                   ? "border-neutral-300 dark:border-neutral-700 bg-card cursor-not-allowed"
                   : uploadState === "error"
                     ? "border-rose-500/40 bg-rose-500/5"
-                    : "border-neutral-250 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 bg-card hover:bg-neutral-50 dark:hover:bg-neutral-900/40"
+                    : "border-neutral-300 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-card hover:bg-neutral-50 dark:hover:bg-neutral-900/40"
               }`}
           >
             <AnimatePresence mode="wait">

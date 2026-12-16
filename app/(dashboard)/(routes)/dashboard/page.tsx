@@ -259,7 +259,7 @@ export default function DashboardPage() {
               Recent Activity
             </h3>
             {recentSessions.length === 0 ? (
-              <Card className="bg-card/50 border-dashed border-neutral-850 dark:border-neutral-800 p-8 text-center flex flex-col items-center justify-center min-h-[200px]">
+              <Card className="bg-card/50 border-dashed border-neutral-200 dark:border-neutral-800 p-8 text-center flex flex-col items-center justify-center min-h-[200px]">
                 <Trophy className="w-8 h-8 text-neutral-600 mb-2" />
                 <p className="text-sm text-neutral-400 font-light">No sessions recorded yet.</p>
                 <p className="text-xs text-muted-foreground mt-1 px-4 leading-relaxed">
@@ -414,7 +414,7 @@ export default function DashboardPage() {
                     cx="32"
                     cy="32"
                     r="26"
-                    className="stroke-indigo-600 dark:stroke-indigo-500 fill-none transition-all duration-550"
+                    className="stroke-indigo-600 dark:stroke-indigo-500 fill-none transition-all duration-500"
                     strokeWidth="5"
                     strokeDasharray={2 * Math.PI * 26}
                     strokeDashoffset={2 * Math.PI * 26 * (1 - weeklyProgressPercentage / 100)}

@@ -41,7 +41,7 @@ export default async function PublicSessionPage({ params }: PageProps) {
   // Enforce privacy check
   if (!session.isPublic) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-slate-950 px-4 text-center">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-background px-4 text-center">
         <div className="p-4 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-500 mb-4 animate-bounce">
           <ShieldAlert className="w-12 h-12" />
         </div>
@@ -70,7 +70,7 @@ export default async function PublicSessionPage({ params }: PageProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-foreground py-12 px-4 md:px-8">
+    <div className="min-h-screen bg-background text-foreground py-12 px-4 md:px-8">
       <div className="max-w-4xl mx-auto space-y-10 pb-24">
         {/* Public Badge / Logo */}
         <div className="flex items-center justify-between">
@@ -95,7 +95,7 @@ export default async function PublicSessionPage({ params }: PageProps) {
         {/* Hero Score Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Overall Score */}
-          <div className="bg-gradient-to-br from-indigo-950/40 via-slate-900 to-indigo-900/10 p-8 rounded-2xl border border-indigo-500/20 flex flex-col items-center justify-center text-center relative overflow-hidden md:col-span-1 min-h-[220px]">
+          <div className="bg-card p-8 rounded-2xl border border-border flex flex-col items-center justify-center text-center relative overflow-hidden md:col-span-1 min-h-[220px]">
             <div className="absolute top-0 right-0 p-3 text-indigo-400/20">
               <Sparkles className="w-20 h-20" />
             </div>
@@ -132,7 +132,7 @@ export default async function PublicSessionPage({ params }: PageProps) {
                       <span className="text-muted-foreground">{displayName}</span>
                       <span className="text-foreground">{score}/10</span>
                     </div>
-                    <div className="w-full bg-neutral-900 h-2 rounded-full overflow-hidden">
+                    <div className="w-full bg-neutral-200 dark:bg-neutral-800 h-2 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full ${barColor}`}
                         style={{ width: `${score * 10}%` }}
@@ -211,7 +211,7 @@ export default async function PublicSessionPage({ params }: PageProps) {
               {report.topicsNotCovered.map((topicTag: string, i: number) => (
                 <span
                   key={i}
-                  className="px-3 py-1 rounded-lg bg-neutral-900 text-xs text-muted-foreground font-medium border border-border/40"
+                  className="px-3 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-xs text-muted-foreground font-medium border border-border/40"
                 >
                   {topicTag}
                 </span>
@@ -238,8 +238,8 @@ export default async function PublicSessionPage({ params }: PageProps) {
                     <div
                       className={`max-w-[85%] md:max-w-[75%] px-5 py-4 rounded-2xl border leading-relaxed text-sm ${
                         isAI
-                          ? "bg-neutral-900/60 border-border text-foreground"
-                          : "bg-indigo-950/40 border-indigo-800/40 text-foreground"
+                          ? "bg-neutral-100 dark:bg-neutral-900/60 border-border text-foreground"
+                          : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40 text-foreground"
                       }`}
                     >
                       {message.content.split("\n").map((para, i) => (
