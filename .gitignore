@@ -38,3 +38,8 @@ next-env.d.ts
 
 
 .agents
+
+# Local screenshots and reference guide PDF (not served in app)
+/ConquerPics/
+/public/Screenshot*.png
+/jsm-agent-skills-guide-2.pdf
