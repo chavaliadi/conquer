@@ -2,94 +2,98 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Montserrat } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { LayoutDashboard, Settings, History, LineChart, FileText } from "lucide-react";
 import { usePathname } from "next/navigation";
 
-const montserrat = Montserrat({
-    weight: "600",
-    subsets: ["latin"]
-});
-
 const routes = [
-    {
-      label: "Dashboard",
-      icon: LayoutDashboard,
-      href: "/dashboard",
-      color: "text-sky-500", 
-    },
-    {
-      label: "Resume",
-      icon: FileText,
-      href: "/resume",
-      color: "text-teal-500",
-    },
-    {
-      label: "History",
-      icon: History,
-      href: "/history",
-      color: "text-violet-500",
-    },
-    {
-      label: "Progress",
-      icon: LineChart,
-      href: "/progress",
-      color: "text-pink-500",
-    },
-    {
-      label: "Settings",
-      icon: Settings,
-      href: "/settings",
-      color: "text-orange-500",
-    },
-]
+  {
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    href: "/dashboard",
+  },
+  {
+    label: "Resume",
+    icon: FileText,
+    href: "/resume",
+  },
+  {
+    label: "History",
+    icon: History,
+    href: "/history",
+  },
+  {
+    label: "Progress",
+    icon: LineChart,
+    href: "/progress",
+  },
+  {
+    label: "Settings",
+    icon: Settings,
+    href: "/settings",
+  },
+];
 
 const Sidebar = () => {
   const pathname = usePathname();
-    return (
-        <div className="space-y-4 py-4 flex flex-col h-full bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
-          <div className="px-3 py-2 flex-1">
-            <Link href="/dashboard" className="flex items-center pl-3 mb-14">
-                <div className="relative w-8 h-8 mr-4">
-                    <Image
-                        fill 
-                        alt="Logo"
-                        src="/logo-icon-dark.png"
-                        className="hidden dark:block object-contain"
-                        />
-                    <Image
-                        fill 
-                        alt="Logo"
-                        src="/logo-icon-light.png"
-                        className="block dark:hidden object-contain"
-                        />
-                </div>
-                <h1 className={cn("text-2xl font-bold text-neutral-900 dark:text-white", montserrat.className)}>
-                 Conquer
-                </h1> 
-            </Link>
-            <div className="space-y-1">
-             {routes.map((route) => (
-                <Link
-                 href={route.href}
-                 key={route.href}
-                 className={cn("text-sm group flex p-3 w-full justify-start font-semibold cursor-pointer rounded-lg transition", 
-                 pathname === route.href 
-                   ? "text-neutral-900 dark:text-white bg-neutral-200 dark:bg-white/10 border border-neutral-200/50 dark:border-neutral-800/10 shadow-sm" 
-                   : "text-neutral-500 dark:text-zinc-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/40 dark:hover:bg-white/10"
-                )}
-                >
-                <div className="flex items-center flex-1">
-                    <route.icon className={cn("h-5 w-5 mr-3", route.color)} />
-                    {route.label} 
-                </div>
-                </Link>
-             ))}
-            </div>
+
+  return (
+    <div className="py-4 flex flex-col h-full bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
+      <div className="px-4 py-1 flex-1 space-y-6">
+        <Link href="/dashboard" className="flex items-center gap-3 px-2 h-10">
+          <div className="relative w-7 h-7 shrink-0">
+            <Image
+              fill
+              sizes="28px"
+              alt="Conquer"
+              src="/logo-icon-dark.png"
+              className="hidden dark:block object-contain"
+            />
+            <Image
+              fill
+              sizes="28px"
+              alt="Conquer"
+              src="/logo-icon-light.png"
+              className="block dark:hidden object-contain"
+            />
           </div>
-        </div>
-    );
-}
+          <span className="text-[17px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+            Conquer
+          </span>
+        </Link>
+
+        <nav aria-label="Primary navigation" className="space-y-1">
+          {routes.map((route) => {
+            const active = pathname === route.href;
+            return (
+              <Link
+                href={route.href}
+                key={route.href}
+                className={cn(
+                  "h-9 px-3 flex items-center gap-2.5 text-sm font-medium rounded-lg border-l-2 transition-colors",
+                  active
+                    ? "border-indigo-600 dark:border-indigo-400 bg-neutral-200/75 dark:bg-neutral-800/80 text-neutral-950 dark:text-neutral-50"
+                    : "border-transparent text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-200/40 dark:hover:bg-neutral-900"
+                )}
+              >
+                <route.icon
+                  className={cn(
+                    "w-4 h-4 shrink-0",
+                    active
+                      ? "text-indigo-600 dark:text-indigo-400"
+                      : "text-neutral-500 dark:text-neutral-400"
+                  )}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>{route.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    </div>
+  );
+};
 
 export default Sidebar;

@@ -1,182 +1,199 @@
-"use client";
-
 import Link from "next/link";
 import Image from "next/image";
-import { motion } from "motion/react";
-import { 
-  ArrowRight, 
-  Terminal, 
-  Cpu, 
-  TrendingUp, 
-  ShieldCheck, 
-  Sparkles,
-  Flame
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, FileText, GitBranch, SlidersHorizontal } from "lucide-react";
+
+const SAMPLE_DIMENSIONS = [
+  { label: "Technical depth", score: "8.4", pct: "84%", highlight: true },
+  { label: "Follow-up handling", score: "8.1", pct: "81%", highlight: false },
+  { label: "Specificity", score: "8.0", pct: "80%", highlight: false },
+  { label: "Problem solving", score: "7.8", pct: "78%", highlight: false },
+  { label: "Communication", score: "7.4", pct: "74%", highlight: false },
+  { label: "STAR alignment", score: "7.1", pct: "71%", highlight: false },
+] as const;
+
+const CAPABILITIES = [
+  {
+    title: "Resume-aware probing",
+    body: "Extracts text from your uploaded PDF so follow-up questions challenge the architecture and trade-offs on your own resume.",
+    icon: FileText,
+  },
+  {
+    title: "Concept graph progression",
+    body: "Steps through prerequisite and advanced nodes across DSA, system design, behavioral STAR, and frontend/backend tracks.",
+    icon: GitBranch,
+  },
+  {
+    title: "Six-dimension rubric",
+    body: "Grades individual turns, tracks recurring weak areas, and outputs a printable scorecard after each session.",
+    icon: SlidersHorizontal,
+  },
+] as const;
 
 export default function LandingPage() {
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.15,
-      },
-    },
-  };
-
-  const itemVariants: any = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } },
-  };
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-hidden relative">
-      {/* Background Decorative Gradients */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-indigo-900/10 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[20%] right-[-10%] w-[60%] h-[60%] rounded-full bg-purple-900/10 blur-[150px] pointer-events-none" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between overflow-x-hidden">
+      {/* Header */}
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 border-b border-slate-800/80">
+        <Link href="/" className="flex items-center shrink-0">
+          <div className="relative h-8 w-[104px] sm:h-9 sm:w-[118px]">
+            <Image
+              src="/logo-horizontal-dark.png"
+              alt="Conquer"
+              fill
+              sizes="(max-width: 640px) 104px, 118px"
+              className="object-contain object-left"
+              priority
+            />
+          </div>
+        </Link>
 
-      {/* Header / Navbar */}
-      <header className="w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between border-b border-slate-900 z-10">
-        <div className="flex items-center gap-x-2.5">
-          <Link href="/" className="flex items-center">
-            <div className="relative h-10 w-44">
-              <Image
-                src="/logo-horizontal-dark.png"
-                alt="Conquer Logo"
-                fill
-                className="object-contain"
-                priority
-              />
-            </div>
+        <nav className="flex items-center gap-3 sm:gap-6 shrink-0">
+          <Link
+            href="/sign-in"
+            className="hidden sm:inline text-sm font-normal text-slate-300 hover:text-slate-50 transition-colors"
+          >
+            Sign in
           </Link>
-        </div>
-        <div className="flex items-center gap-x-4">
-          <Link href="/sign-in">
-            <Button variant="ghost" className="text-slate-300 hover:text-white text-sm font-medium">
-              Sign In
-            </Button>
+          <Link
+            href="/sign-up"
+            className="inline-flex items-center justify-center h-9 px-3.5 sm:px-4 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-sm font-medium transition-colors whitespace-nowrap"
+          >
+            Start practicing
           </Link>
-          <Link href="/sign-up">
-            <Button className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-600/20 text-sm font-semibold transition-all">
-              Register
-            </Button>
-          </Link>
-        </div>
+        </nav>
       </header>
 
-      {/* Hero Section */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-16 md:py-24 flex flex-col items-center justify-center text-center relative z-10">
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-8 max-w-3xl"
-        >
-          {/* Primary Logo Showcase */}
-          <motion.div variants={itemVariants} className="flex justify-center mb-4">
-            <div className="relative w-44 h-44 md:w-52 md:h-52 select-none pointer-events-none drop-shadow-[0_0_40px_rgba(99,102,241,0.25)]">
-              <Image
-                src="/logo-primary.png"
-                alt="Conquer Logo"
-                fill
-                className="object-contain"
-                priority
-              />
+      {/* Main Split Hero */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 lg:py-16 space-y-16">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left: Product Copy & Primary Actions */}
+          <div className="min-w-0 lg:col-span-5 space-y-6 text-left">
+            <h1 className="text-3xl sm:text-5xl lg:text-[50px] font-medium tracking-[-0.025em] leading-[1.08] text-slate-50">
+              Technical interviews graded against a rubric
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-300 font-normal leading-relaxed max-w-md">
+              Upload your resume, handle adaptive technical follow-ups under realistic pressure, and review per-turn scores across six engineering criteria.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <Link
+                href="/sign-up"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-sm font-medium transition-colors"
+              >
+                Start practicing
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/sign-in"
+                className="inline-flex items-center justify-center h-11 px-5 rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-900 text-slate-200 text-sm font-medium transition-colors"
+              >
+                Sign in
+              </Link>
             </div>
-          </motion.div>
 
-          {/* Tagline Badge */}
-          <motion.div variants={itemVariants} className="inline-flex items-center gap-x-2 px-3.5 py-1.5 rounded-full bg-indigo-500/5 border border-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5" /> AI-Powered Interview Simulation
-          </motion.div>
-
-          {/* Heading */}
-          <motion.h1 
-            variants={itemVariants} 
-            className="text-4xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.1] bg-gradient-to-br from-white via-slate-100 to-slate-500 bg-clip-text text-transparent"
-          >
-            Conquer Your Next <br />
-            <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-500 bg-clip-text text-transparent">
-              Technical Interview
-            </span>
-          </motion.h1>
-
-          {/* Description */}
-          <motion.p 
-            variants={itemVariants} 
-            className="text-base md:text-lg text-slate-400 font-light leading-relaxed max-w-2xl mx-auto"
-          >
-            Conquer is not a simple quiz application. It is an adaptive simulation that grills you on system trade-offs, algorithms, and behavioral STAR alignment in real-time, delivering a structured dimension scorecard.
-          </motion.p>
-
-          {/* Call to Actions */}
-          <motion.div variants={itemVariants} className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <Link href="/sign-up" className="w-full sm:w-auto">
-              <Button className="w-full sm:w-auto px-8 py-6 text-base bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-xl shadow-indigo-600/25 font-bold flex items-center justify-center gap-x-2 group transition-all duration-300">
-                Get Started Free <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </Button>
-            </Link>
-            <Link href="/sign-in" className="w-full sm:w-auto">
-              <Button variant="outline" className="w-full sm:w-auto px-8 py-6 text-base border-slate-800 text-slate-300 hover:text-white hover:bg-slate-900 rounded-xl font-semibold transition-all">
-                Try Demo Mode
-              </Button>
-            </Link>
-          </motion.div>
-        </motion.div>
-
-        {/* Feature Grid */}
-        <motion.section 
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 0.8 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full mt-24 max-w-5xl"
-        >
-          {/* Card 1 */}
-          <div className="p-6 rounded-2xl bg-slate-900/40 border border-slate-900 hover:border-slate-800 transition duration-300 flex flex-col items-center text-center space-y-4 relative group overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-indigo-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="p-3 bg-indigo-500/10 rounded-xl text-indigo-400">
-              <Cpu className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold">Adaptive AI Drilling</h3>
-            <p className="text-sm text-slate-400 font-light leading-relaxed">
-              Powered by Llama 3.3. Adapts dynamically, asking deep follow-up questions to test details, not just surface knowledge.
+            <p className="text-xs text-slate-400 pt-1">
+              Tracks: Data Structures &amp; Algorithms · System Design · Behavioral · Frontend/Backend
             </p>
           </div>
 
-          {/* Card 2 */}
-          <div className="p-6 rounded-2xl bg-slate-900/40 border border-slate-900 hover:border-slate-800 transition duration-300 flex flex-col items-center text-center space-y-4 relative group overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-purple-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="p-3 bg-purple-500/10 rounded-xl text-purple-400">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold">STAR & Depth Rubrics</h3>
-            <p className="text-sm text-slate-400 font-light leading-relaxed">
-              Scorecards graded across six criteria including communication, technical depth, follow-up handling, and specificity.
-            </p>
-          </div>
+          {/* Right: Static Sample Simulation Frame */}
+          <div className="min-w-0 lg:col-span-7">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden">
+              {/* Top Console Bar */}
+              <div className="px-4 sm:px-5 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-slate-900">
+                <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+                  <span className="text-slate-200 font-medium">System Design</span>
+                  <span className="text-slate-500">/</span>
+                  <span className="text-slate-400">Medium</span>
+                  <span className="px-2 py-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 font-medium break-words">
+                    DistributedCache &rarr; CacheConsistency
+                  </span>
+                </div>
+                <div className="px-2.5 py-1 rounded border border-slate-700 bg-slate-950 text-xs font-medium tabular-nums text-slate-100 shrink-0">
+                  Score 7.8 / 10
+                </div>
+              </div>
 
-          {/* Card 3 */}
-          <div className="p-6 rounded-2xl bg-slate-900/40 border border-slate-900 hover:border-slate-800 transition duration-300 flex flex-col items-center text-center space-y-4 relative group overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-pink-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="p-3 bg-pink-500/10 rounded-xl text-pink-400">
-              <TrendingUp className="w-6 h-6" />
+              {/* Sample Resume Context + Turn */}
+              <div className="p-4 sm:p-5 space-y-4 border-b border-slate-800">
+                <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 flex items-start sm:items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-300 min-w-0">
+                    Sample resume context: Samir Patel &mdash; LedgerQueue worker pool (42k jobs/min)
+                  </span>
+                  <span className="text-slate-400 shrink-0 tabular-nums">Turn 4</span>
+                </div>
+
+                <div className="space-y-2.5">
+                  <p className="text-sm text-slate-100 leading-relaxed">
+                    Interviewer: LedgerQueue workers read stale shard state during primary failover. How do you stop stale writes and cache stampedes simultaneously?
+                  </p>
+                  <p className="text-xs text-slate-300 leading-relaxed border-l-2 border-indigo-500/60 pl-3">
+                    Candidate: Coalesce duplicate cache misses per key with singleflight, then attach monotonically increasing fencing tokens to Redis lease writes so deposed primaries are rejected.
+                  </p>
+                </div>
+              </div>
+
+              {/* Six-Dimension Rubric Breakdown */}
+              <div className="p-5 bg-slate-950/50 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium">Rubric breakdown</span>
+                  <span className="text-slate-400">Sample simulation preview</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 pt-1">
+                  {SAMPLE_DIMENSIONS.map((dim) => (
+                    <div key={dim.label} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-300">{dim.label}</span>
+                        <span className="text-slate-100 font-medium tabular-nums">{dim.score}</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-sm bg-slate-800 overflow-hidden">
+                        <div
+                          className={
+                            dim.highlight
+                              ? "h-full rounded-sm bg-indigo-500"
+                              : "h-full rounded-sm bg-slate-500"
+                          }
+                          style={{ width: dim.pct }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-            <h3 className="text-lg font-bold">Progress Analytics</h3>
-            <p className="text-sm text-slate-400 font-light leading-relaxed">
-              Track your scores and practice streaks over time. Discover structural weakness patterns and study plans.
-            </p>
           </div>
-        </motion.section>
+        </section>
+
+        {/* Core Capabilities */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-10 border-t border-slate-800/80">
+          {CAPABILITIES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="p-6 rounded-xl border border-slate-800 bg-slate-900/40 space-y-3 text-left"
+              >
+                <Icon className="w-4 h-4 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
+                <h2 className="text-base font-medium text-slate-100">{item.title}</h2>
+                <p className="text-sm text-slate-300 font-normal leading-relaxed">{item.body}</p>
+              </div>
+            );
+          })}
+        </section>
       </main>
 
       {/* Footer */}
-      <footer className="w-full max-w-7xl mx-auto px-6 py-8 border-t border-slate-900 text-center text-xs text-slate-500 z-10 flex flex-col sm:flex-row items-center justify-between gap-y-4">
-        <span>&copy; {new Date().getFullYear()} Conquer. Built by Adithya Chavali. All rights reserved.</span>
-        <div className="flex gap-x-6">
-          <a href="#" className="hover:text-slate-400 transition">Terms</a>
-          <a href="#" className="hover:text-slate-400 transition">Privacy</a>
-          <a href="#" className="hover:text-slate-400 transition">Github</a>
+      <footer className="w-full max-w-6xl mx-auto px-6 py-6 border-t border-slate-800/80 text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <span>&copy; {new Date().getFullYear()} Conquer &middot; Built by Adithya Chavali</span>
+        <div className="flex items-center gap-6">
+          <Link href="/sign-in" className="hover:text-slate-200 transition-colors">
+            Sign in
+          </Link>
+          <Link href="/sign-up" className="hover:text-slate-200 transition-colors">
+            Create account
+          </Link>
         </div>
       </footer>
     </div>
