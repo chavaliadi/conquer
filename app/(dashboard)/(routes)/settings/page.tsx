@@ -1,104 +1,85 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion } from "motion/react";
-import {
-  Settings,
-  Shield,
-  Key,
-  User,
-  CheckCircle,
-  Loader2,
-  Sliders,
-  Sparkles,
-} from "lucide-react";
+import { User, Sliders, MessageSquare, CheckCircle2, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 export default function SettingsPage() {
   const [role, setRole] = useState("Fullstack Engineer");
-  const [experience, setExperience] = useState("Mid-level");
+  const [experience, setExperience] = useState("Mid-level (2-5 years)");
   const [difficulty, setDifficulty] = useState("Medium");
   const [weeklyGoal, setWeeklyGoal] = useState(3);
   const [customPersona, setCustomPersona] = useState("");
-  const [customKey, setCustomKey] = useState("");
-  
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Load preferences from localStorage on mount
   useEffect(() => {
     const savedRole = localStorage.getItem("conquer_pref_role");
     const savedExp = localStorage.getItem("conquer_pref_exp");
     const savedDiff = localStorage.getItem("conquer_pref_diff");
     const savedGoal = localStorage.getItem("conquer_weekly_goal");
     const savedPersona = localStorage.getItem("conquer_pref_persona");
-    const savedKey = localStorage.getItem("conquer_pref_key");
 
     if (savedRole) setRole(savedRole);
     if (savedExp) setExperience(savedExp);
     if (savedDiff) setDifficulty(savedDiff);
-    if (savedGoal) setWeeklyGoal(parseInt(savedGoal) || 3);
+    if (savedGoal) setWeeklyGoal(parseInt(savedGoal, 10) || 3);
     if (savedPersona) setCustomPersona(savedPersona);
-    if (savedKey) setCustomKey(savedKey);
   }, []);
 
   const handleSave = () => {
     setIsSaving(true);
     setSaveSuccess(false);
 
+    localStorage.setItem("conquer_pref_role", role);
+    localStorage.setItem("conquer_pref_exp", experience);
+    localStorage.setItem("conquer_pref_diff", difficulty);
+    localStorage.setItem("conquer_weekly_goal", String(weeklyGoal));
+    localStorage.setItem("conquer_pref_persona", customPersona);
+
     setTimeout(() => {
-      localStorage.setItem("conquer_pref_role", role);
-      localStorage.setItem("conquer_pref_exp", experience);
-      localStorage.setItem("conquer_pref_diff", difficulty);
-      localStorage.setItem("conquer_weekly_goal", weeklyGoal.toString());
-      localStorage.setItem("conquer_pref_persona", customPersona);
-      localStorage.setItem("conquer_pref_key", customKey);
-      
       setIsSaving(false);
       setSaveSuccess(true);
-
       setTimeout(() => setSaveSuccess(false), 2500);
-    }, 800);
+    }, 300);
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 space-y-10 pb-24 text-neutral-900 dark:text-neutral-100">
+    <div className="max-w-3xl mx-auto px-6 py-8 space-y-8 pb-24 text-foreground">
       {/* Header */}
-      <div className="border-b border-neutral-200 dark:border-neutral-850 pb-6 space-y-1">
-        <h2 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-neutral-950 to-neutral-600 dark:from-white dark:to-neutral-400 bg-clip-text text-transparent">
+      <div className="border-b border-border pb-6 space-y-1">
+        <h1 className="text-2xl md:text-3xl font-medium tracking-[-0.02em] text-foreground">
           Settings
-        </h2>
-        <p className="text-muted-foreground text-sm font-light">
-          Configure your mock interview preferences, target calibration, and API preferences.
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Configure weekly targets, local preferences, and custom interviewer instructions
         </p>
       </div>
 
       <div className="space-y-8">
-        {/* Profile Settings Card */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-x-3">
-            <div className="p-2 rounded-xl bg-orange-500/10 border border-orange-500/15">
-              <User className="w-5 h-5 text-orange-500 dark:text-orange-400" />
-            </div>
+        {/* Interview Profile Card */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2.5">
+            <User className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <h3 className="text-lg font-bold">Interview Profile</h3>
-              <p className="text-xs text-muted-foreground font-light">
-                Configure your target domain to personalize the default questions.
+              <h2 className="text-sm font-medium text-foreground">Interview profile</h2>
+              <p className="text-xs text-muted-foreground">
+                Saved locally in this browser
               </p>
             </div>
           </div>
 
-          <Card className="p-6 border-neutral-200 dark:border-neutral-900 bg-white dark:bg-card space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Target Role Selector */}
+          <Card className="p-5 border-border bg-card space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Target Engineering Role
+                <label htmlFor="pref-role" className="text-xs font-medium text-muted-foreground block">
+                  Target engineering role
                 </label>
                 <select
+                  id="pref-role"
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-xs font-medium focus:ring-1 focus:ring-orange-500 focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg border border-input bg-background text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <option value="Frontend Engineer">Frontend Engineer</option>
                   <option value="Backend Engineer">Backend Engineer</option>
@@ -109,15 +90,15 @@ export default function SettingsPage() {
                 </select>
               </div>
 
-              {/* Experience Level */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Target Experience Level
+                <label htmlFor="pref-exp" className="text-xs font-medium text-muted-foreground block">
+                  Experience level
                 </label>
                 <select
+                  id="pref-exp"
                   value={experience}
                   onChange={(e) => setExperience(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-xs font-medium focus:ring-1 focus:ring-orange-500 focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg border border-input bg-background text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <option value="Junior (0-2 years)">Junior (0-2 years)</option>
                   <option value="Mid-level (2-5 years)">Mid-level (2-5 years)</option>
@@ -130,27 +111,24 @@ export default function SettingsPage() {
         </div>
 
         {/* Calibration Preferences Card */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-x-3">
-            <div className="p-2 rounded-xl bg-orange-500/10 border border-orange-500/15">
-              <Sliders className="w-5 h-5 text-orange-500 dark:text-orange-400" />
-            </div>
+        <div className="space-y-3">
+          <div className="flex items-center gap-2.5">
+            <Sliders className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <h3 className="text-lg font-bold">Mock Interview Calibration</h3>
-              <p className="text-xs text-muted-foreground font-light">
-                Configure your target parameters and interview difficulties.
+              <h2 className="text-sm font-medium text-foreground">Practice calibration</h2>
+              <p className="text-xs text-muted-foreground">
+                Default difficulty preference and weekly session target
               </p>
             </div>
           </div>
 
-          <Card className="p-6 border-neutral-200 dark:border-neutral-900 bg-white dark:bg-card space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Preferred Difficulty */}
+          <Card className="p-5 border-border bg-card space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Preferred Default Difficulty
-                </label>
-                <div className="flex gap-x-2">
+                <span className="text-xs font-medium text-muted-foreground block">
+                  Preferred difficulty
+                </span>
+                <div className="flex gap-2">
                   {["Easy", "Medium", "Hard"].map((diff) => {
                     const isSelected = difficulty === diff;
                     return (
@@ -158,11 +136,11 @@ export default function SettingsPage() {
                         key={diff}
                         type="button"
                         onClick={() => setDifficulty(diff)}
-                        className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer select-none
-                          ${isSelected
-                            ? "bg-orange-600 border-orange-600 text-white shadow-md shadow-orange-600/10"
-                            : "bg-white dark:bg-neutral-950 border-neutral-300 dark:border-neutral-800 text-neutral-700 dark:text-muted-foreground hover:border-neutral-400 dark:hover:border-neutral-750"
-                          }`}
+                        className={`flex-1 h-9 rounded-lg text-xs font-medium border transition-colors cursor-pointer select-none ${
+                          isSelected
+                            ? "bg-indigo-600 dark:bg-indigo-500 border-indigo-600 dark:border-indigo-500 text-white"
+                            : "bg-background border-input text-muted-foreground hover:text-foreground hover:border-neutral-400 dark:hover:border-neutral-700"
+                        }`}
                       >
                         {diff}
                       </button>
@@ -171,26 +149,26 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Weekly Mock Goal */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                  Target Weekly Mock Goal
+                <label htmlFor="weekly-goal-range" className="text-xs font-medium text-muted-foreground block">
+                  Weekly mock interview goal
                 </label>
-                <div className="flex items-center gap-x-3">
+                <div className="flex items-center gap-3 h-9">
                   <input
+                    id="weekly-goal-range"
                     type="range"
                     min="1"
                     max="10"
                     value={weeklyGoal}
-                    onChange={(e) => setWeeklyGoal(parseInt(e.target.value))}
-                    className="flex-1 h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-orange-600"
+                    onChange={(e) => setWeeklyGoal(parseInt(e.target.value, 10))}
+                    className="flex-1 h-1.5 bg-muted rounded-lg appearance-none cursor-pointer accent-indigo-600 dark:accent-indigo-400"
                   />
-                  <span className="text-sm font-bold w-6 text-right">
+                  <span className="text-sm font-medium tabular-nums w-6 text-right">
                     {weeklyGoal}
                   </span>
                 </div>
-                <p className="text-[10px] text-muted-foreground font-light">
-                  Sessions recommended per week.
+                <p className="text-xs text-muted-foreground">
+                  Tracked on your workspace goal ring.
                 </p>
               </div>
             </div>
@@ -198,96 +176,55 @@ export default function SettingsPage() {
         </div>
 
         {/* Custom Persona Card */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-x-3">
-            <div className="p-2 rounded-xl bg-orange-500/10 border border-orange-500/15">
-              <Sparkles className="w-5 h-5 text-orange-500 dark:text-orange-400" />
-            </div>
+        <div className="space-y-3">
+          <div className="flex items-center gap-2.5">
+            <MessageSquare className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <h3 className="text-lg font-bold">Interviewer Persona</h3>
-              <p className="text-xs text-muted-foreground font-light">
-                Provide custom rules or styling instructions to override how the AI conducts mock sessions.
+              <h2 className="text-sm font-medium text-foreground">Interviewer persona</h2>
+              <p className="text-xs text-muted-foreground">
+                Instructions appended to the interviewer system prompt during live turns (up to 500 characters)
               </p>
             </div>
           </div>
 
-          <Card className="p-6 border-neutral-200 dark:border-neutral-900 bg-white dark:bg-card space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                Custom Guidelines / Persona Override
-              </label>
-              <textarea
-                value={customPersona}
-                onChange={(e) => setCustomPersona(e.target.value)}
-                placeholder="e.g. 'Act like a strict, old-school systems engineer. Focus heavily on memory leaks, low level optimization, and challenge my architectural assumptions.'"
-                className="w-full rounded-xl border border-neutral-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-4 py-3 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500 placeholder-neutral-400 dark:placeholder-neutral-700 min-h-[90px] resize-y"
-              />
-              <p className="text-[10px] text-muted-foreground font-light">
-                These rules will be appended to the AI interviewer&apos;s system prompt initialization.
-              </p>
-            </div>
+          <Card className="p-5 border-border bg-card space-y-3">
+            <label htmlFor="custom-persona" className="text-xs font-medium text-muted-foreground block">
+              Persona override instructions
+            </label>
+            <textarea
+              id="custom-persona"
+              maxLength={500}
+              value={customPersona}
+              onChange={(e) => setCustomPersona(e.target.value)}
+              placeholder="Example: Focus on low-level latency budgets, memory overhead, and failure modes."
+              className="w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[96px] resize-y"
+            />
           </Card>
         </div>
 
-        {/* Security & Keys Card */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-x-3">
-            <div className="p-2 rounded-xl bg-orange-500/10 border border-orange-500/15">
-              <Key className="w-5 h-5 text-orange-500 dark:text-orange-400" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold">API Credentials</h3>
-              <p className="text-xs text-muted-foreground font-light">
-                Optionally use your own custom Groq API Key for query generation.
-              </p>
-            </div>
-          </div>
-
-          <Card className="p-6 border-neutral-200 dark:border-neutral-900 bg-white dark:bg-card space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                Custom Groq API Key
-              </label>
-              <input
-                type="password"
-                value={customKey}
-                onChange={(e) => setCustomKey(e.target.value)}
-                placeholder="gsk_..."
-                className="w-full rounded-xl border border-neutral-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-4 py-2.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500 placeholder-neutral-400 dark:placeholder-neutral-700"
-              />
-              <p className="text-[10px] text-muted-foreground font-light flex items-center gap-x-1.5 pt-1.5">
-                <Shield className="w-3.5 h-3.5 text-orange-500" />
-                Your credentials are saved locally in your browser and never transit outside our mock API servers.
-              </p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Save button and alerts */}
-        <div className="flex items-center gap-x-4 pt-4">
+        {/* Save Button */}
+        <div className="flex items-center gap-4 pt-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-8 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold flex items-center justify-center gap-x-2 transition cursor-pointer active:scale-98 disabled:opacity-50"
+            className="h-10 px-5 rounded-lg bg-neutral-900 dark:bg-neutral-100 hover:bg-neutral-800 dark:hover:bg-white text-white dark:text-neutral-950 text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
           >
             {isSaving ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Saving Changes
+                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                Saving
               </>
             ) : (
-              "Save Settings"
+              "Save settings"
             )}
           </button>
 
           {saveSuccess && (
-            <motion.div
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              className="flex items-center gap-x-1.5 text-xs text-emerald-600 dark:text-emerald-450 font-medium"
-            >
-              <CheckCircle className="w-4 h-4 text-emerald-550 dark:text-emerald-500" />
-              Settings updated successfully!
-            </motion.div>
+            <div className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+              <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              Settings saved
+            </div>
           )}
         </div>
       </div>

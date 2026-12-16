@@ -1,14 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
 import {
   Code2,
   Server,
   Users,
   Laptop,
-  BrainCircuit,
   Loader2,
   FileText,
   ShieldCheck,
@@ -25,38 +24,26 @@ const topics = [
   {
     id: "ds_algo",
     name: "Data Structures & Algorithms",
-    description: "Classic CS algorithmic puzzles, complexity analysis, and problem-solving.",
+    description: "Algorithmic problems, complexity analysis, and data structure trade-offs.",
     icon: Code2,
-    color: "text-blue-500",
-    bgColor: "bg-blue-500/10",
-    borderColor: "group-hover:border-blue-500/30",
   },
   {
     id: "system_design",
     name: "System Design",
-    description: "Architecture, scalability, database choices, load balancing, and design paradigms.",
+    description: "Distributed architecture, scaling bottlenecks, storage choices, and consistency.",
     icon: Server,
-    color: "text-violet-500",
-    bgColor: "bg-violet-500/10",
-    borderColor: "group-hover:border-violet-500/30",
   },
   {
     id: "behavioral",
     name: "Behavioral",
-    description: "STAR method stories, leadership principles, conflict resolution, and teamwork.",
+    description: "STAR format scenarios, engineering ownership, conflict resolution, and outcomes.",
     icon: Users,
-    color: "text-amber-500",
-    bgColor: "bg-amber-500/10",
-    borderColor: "group-hover:border-amber-500/30",
   },
   {
     id: "frontend_backend",
     name: "Frontend/Backend",
-    description: "Framework-specific technical questions, APIs, security, and rendering dynamics.",
+    description: "API design, browser rendering, caching, security, and production reliability.",
     icon: Laptop,
-    color: "text-emerald-500",
-    bgColor: "bg-emerald-500/10",
-    borderColor: "group-hover:border-emerald-500/30",
   },
 ];
 
@@ -68,13 +55,14 @@ export default function TopicSelector() {
 
   const [selectedTopic, setSelectedTopic] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState("Medium");
-  const [selectedMode, setSelectedMode] = useState<"STANDARD" | "QUICK_FIRE" | "DEEP_DIVE" | "WEAKNESS_TRAINER">("STANDARD");
+  const [selectedMode, setSelectedMode] = useState<
+    "STANDARD" | "QUICK_FIRE" | "DEEP_DIVE" | "WEAKNESS_TRAINER"
+  >("STANDARD");
   const [subTopic, setSubTopic] = useState("");
   const [loading, setLoading] = useState(false);
   const [hasResume, setHasResume] = useState(false);
   const [userProgress, setUserProgress] = useState<any[]>([]);
 
-  // Check if user has a resume uploaded & fetch progress
   useEffect(() => {
     const checkResume = async () => {
       try {
@@ -112,7 +100,6 @@ export default function TopicSelector() {
     currentProgress.weakAreas &&
     currentProgress.weakAreas.length > 0;
 
-  // Enforce mode validation on topic change
   useEffect(() => {
     if (selectedTopic) {
       const trackProgress = userProgress.find(
@@ -173,132 +160,126 @@ export default function TopicSelector() {
       name: "Standard",
       description: "Full-length mock interview with adaptively paced follow-ups.",
       icon: Brain,
-      color: "text-blue-500",
-      bgColor: "bg-blue-500/10",
       unlocked: true,
     },
     {
       id: "QUICK_FIRE",
       name: "Quick Fire",
-      description: "10-minute rapid round. A new concept on each turn, no deep follow-ups (max 10 turns).",
+      description: "10-turn rapid technical drill using the fast model tier.",
       icon: AlarmClock,
-      color: "text-red-500",
-      bgColor: "bg-red-500/10",
       unlocked: true,
     },
     {
       id: "DEEP_DIVE",
       name: "Deep Dive",
-      description: "Select a specific sub-topic and probe progressively deeper (3-5 levels).",
+      description: "Concentrated questioning on a single engineering sub-topic.",
       icon: Layers,
-      color: "text-violet-500",
-      bgColor: "bg-violet-500/10",
       unlocked: true,
     },
     {
       id: "WEAKNESS_TRAINER",
       name: "Weakness Trainer",
-      description: "Focuses specifically on your previously recorded improvement gap areas.",
+      description: "Focuses on weak areas recorded from past sessions in this track.",
       icon: Target,
-      color: "text-rose-500",
-      bgColor: "bg-rose-500/10",
       unlocked: !!selectedTopic && hasWeakAreas,
     },
   ];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 p-4">
-      {/* Resume-Aware Mode Status Badge */}
+    <div className="space-y-8">
+      {/* Resume-Aware Status */}
       {hasResume ? (
-        <div className="flex items-center gap-x-3 px-4 py-3 rounded-xl bg-emerald-500/5 border border-emerald-500/15">
-          <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-          <p className="text-xs text-emerald-400/90 font-light leading-relaxed">
-            <span className="font-bold text-emerald-300">Resume-Aware Mode Active</span> — the AI will reference your uploaded resume to ask personalized technical questions.
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+          <ShieldCheck
+            className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
+            <span className="font-medium">Resume-aware mode active</span> &mdash; questions will reference your uploaded PDF background.
           </p>
         </div>
       ) : (
-        <div className="flex items-center gap-x-3 px-4 py-3 rounded-xl bg-neutral-100 dark:bg-neutral-900/50 border border-dashed border-neutral-200 dark:border-neutral-800">
-          <FileText className="w-4 h-4 text-neutral-500 shrink-0" />
-          <p className="text-xs text-muted-foreground font-light leading-relaxed">
-            Upload your resume in the{" "}
-            <a href="/resume" className="text-teal-500 dark:text-teal-400 font-semibold hover:text-teal-600 dark:hover:text-teal-350 transition animate-pulse">Resume Manager</a>{" "}
-            to enable Resume-Aware interviews tailored to your background.
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-muted/60 border border-dashed border-border">
+          <FileText
+            className="w-4 h-4 text-muted-foreground shrink-0"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Upload a PDF in{" "}
+            <Link
+              href="/resume"
+              className="text-indigo-600 dark:text-indigo-400 font-medium hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors underline underline-offset-2"
+            >
+              Resume Manager
+            </Link>{" "}
+            to tailor interviews to your projects.
           </p>
         </div>
       )}
 
-
-      {/* Step 1: Choose Topic */}
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold flex items-center gap-x-2 text-foreground/80">
-          <BrainCircuit className="w-5 h-5 text-indigo-500" />
-          Step 1: Choose Your Interview Track
-        </h3>
+      {/* Step 1: Track */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium text-foreground">1. Select interview track</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {topics.map((topic) => {
             const Icon = topic.icon;
             const isSelected = selectedTopic === topic.name;
 
             return (
-              <motion.div
+              <button
                 key={topic.id}
-                whileHover={{ scale: 1.01, y: -2 }}
-                transition={{ duration: 0.2 }}
+                type="button"
                 onClick={() => setSelectedTopic(topic.name)}
-                className="cursor-pointer"
+                className="text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl"
               >
                 <Card
-                  className={`p-5 flex gap-x-4 border transition-all duration-300 relative overflow-hidden group ${
+                  className={`p-5 flex items-start gap-4 border transition-colors h-full ${
                     isSelected
-                      ? "border-indigo-500/80 bg-indigo-500/5 shadow-md shadow-indigo-500/10"
-                      : "hover:border-neutral-300 dark:hover:border-neutral-700 bg-card"
+                      ? "border-indigo-600 dark:border-indigo-400 bg-indigo-500/5"
+                      : "border-border bg-card hover:border-neutral-400 dark:hover:border-neutral-700"
                   }`}
                 >
-                  <div className={`p-3 rounded-xl h-fit w-fit ${topic.bgColor}`}>
-                    <Icon className={`w-6 h-6 ${topic.color}`} />
+                  <div
+                    className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                      isSelected
+                        ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                        : "border-border bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                   </div>
-                  <div className="space-y-1 pr-6">
-                    <h4 className="font-semibold text-foreground">{topic.name}</h4>
+                  <div className="space-y-1 min-w-0">
+                    <h3 className="text-sm font-medium text-foreground">{topic.name}</h3>
                     <p className="text-xs text-muted-foreground leading-relaxed">
                       {topic.description}
                     </p>
                   </div>
-                  {isSelected && (
-                    <div className="absolute top-3 right-3 w-2.5 h-2.5 rounded-full bg-indigo-500" />
-                  )}
                 </Card>
-              </motion.div>
+              </button>
             );
           })}
         </div>
       </div>
 
-      {/* Step 2: Choose Difficulty */}
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold flex items-center gap-x-2 text-foreground/80">
-          <BrainCircuit className="w-5 h-5 text-indigo-500" />
-          Step 2: Choose Difficulty
-        </h3>
-        <div className="flex gap-4">
+      {/* Step 2: Difficulty */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium text-foreground">2. Choose difficulty</h2>
+        <div className="flex flex-wrap gap-3">
           {difficulties.map((diff) => {
             const isSelected = selectedDifficulty === diff;
-            let diffColor = "bg-neutral-500/10 text-neutral-500 hover:bg-neutral-500/20";
-            if (isSelected) {
-              if (diff === "Easy") diffColor = "bg-emerald-500 text-white shadow-md shadow-emerald-500/20";
-              if (diff === "Medium") diffColor = "bg-indigo-500 text-white shadow-md shadow-indigo-500/20";
-              if (diff === "Hard") diffColor = "bg-rose-500 text-white shadow-md shadow-rose-500/20";
-            } else {
-              if (diff === "Easy") diffColor = "border border-emerald-500/20 text-emerald-500 hover:bg-emerald-500/5";
-              if (diff === "Medium") diffColor = "border border-indigo-500/20 text-indigo-500 hover:bg-indigo-500/5";
-              if (diff === "Hard") diffColor = "border border-rose-500/20 text-rose-500 hover:bg-rose-500/5";
-            }
-
             return (
               <button
                 key={diff}
+                type="button"
                 onClick={() => setSelectedDifficulty(diff)}
                 disabled={loading}
-                className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-300 flex-1 md:flex-initial md:px-8 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${diffColor}`}
+                className={`h-9 px-5 rounded-lg text-sm font-medium border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isSelected
+                    ? "border-indigo-600 dark:border-indigo-400 bg-indigo-600 dark:bg-indigo-500 text-white"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground hover:border-neutral-400 dark:hover:border-neutral-700"
+                }`}
               >
                 {diff}
               </button>
@@ -307,12 +288,9 @@ export default function TopicSelector() {
         </div>
       </div>
 
-      {/* Step 3: Choose Mode */}
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold flex items-center gap-x-2 text-foreground/80">
-          <BrainCircuit className="w-5 h-5 text-indigo-500" />
-          Step 3: Choose Interview Mode
-        </h3>
+      {/* Step 3: Mode */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium text-foreground">3. Choose session mode</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {modes.map((modeItem) => {
             const Icon = modeItem.icon;
@@ -320,29 +298,38 @@ export default function TopicSelector() {
             const isUnlocked = modeItem.unlocked;
 
             return (
-              <motion.div
+              <button
                 key={modeItem.id}
-                whileHover={isUnlocked ? { scale: 1.01, y: -2 } : {}}
-                transition={{ duration: 0.2 }}
+                type="button"
+                disabled={!isUnlocked}
                 onClick={() => isUnlocked && setSelectedMode(modeItem.id as any)}
-                className={isUnlocked ? "cursor-pointer" : "cursor-not-allowed opacity-55"}
+                className={`text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isUnlocked ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                }`}
               >
                 <Card
-                  className={`p-5 flex gap-x-4 border transition-all duration-300 relative overflow-hidden group ${
+                  className={`p-5 flex items-start gap-4 border transition-colors h-full ${
                     isSelected
-                      ? "border-indigo-500/80 bg-indigo-500/5 shadow-md shadow-indigo-500/10"
-                      : "hover:border-neutral-300 dark:hover:border-neutral-700 bg-card"
+                      ? "border-indigo-600 dark:border-indigo-400 bg-indigo-500/5"
+                      : "border-border bg-card hover:border-neutral-400 dark:hover:border-neutral-700"
                   }`}
                 >
-                  <div className={`p-3 rounded-xl h-fit w-fit ${modeItem.bgColor}`}>
-                    <Icon className={`w-6 h-6 ${modeItem.color}`} />
+                  <div
+                    className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                      isSelected
+                        ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                        : "border-border bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                   </div>
-                  <div className="space-y-1 pr-6 flex-1">
-                    <div className="flex items-center gap-x-2">
-                      <h4 className="font-semibold text-foreground">{modeItem.name}</h4>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-medium text-foreground">{modeItem.name}</h3>
                       {!isUnlocked && (
-                        <span className="flex items-center gap-x-1 text-[10px] bg-neutral-200 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 px-1.5 py-0.5 rounded border border-neutral-300 dark:border-neutral-700">
-                          <Lock className="w-2.5 h-2.5" /> Locked
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0">
+                          <Lock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                          Requires gaps
                         </span>
                       )}
                     </div>
@@ -350,58 +337,53 @@ export default function TopicSelector() {
                       {modeItem.description}
                     </p>
                   </div>
-                  {isSelected && (
-                    <div className="absolute top-3 right-3 w-2.5 h-2.5 rounded-full bg-indigo-500" />
-                  )}
                 </Card>
-              </motion.div>
+              </button>
             );
           })}
         </div>
       </div>
 
-      {/* Conditional Sub-topic Input for Deep Dive */}
-      <AnimatePresence>
-        {selectedMode === "DEEP_DIVE" && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-3 overflow-hidden"
+      {/* Sub-topic Input for Deep Dive */}
+      {selectedMode === "DEEP_DIVE" && (
+        <div className="space-y-2">
+          <label
+            htmlFor="deep-dive-subtopic"
+            className="text-xs font-medium text-muted-foreground block"
           >
-            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-              Specify Sub-topic Focus (e.g. &quot;Database Indexing&quot;, &quot;OAuth 2.0&quot;, &quot;Redis Caching&quot;)
-            </label>
-            <input
-              type="text"
-              value={subTopic}
-              onChange={(e) => setSubTopic(e.target.value)}
-              disabled={loading}
-              placeholder="Enter specific topic to deep dive..."
-              className="w-full rounded-xl border border-input bg-card px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+            Sub-topic focus (for example, Database Indexing or OAuth 2.0)
+          </label>
+          <input
+            id="deep-dive-subtopic"
+            type="text"
+            value={subTopic}
+            onChange={(e) => setSubTopic(e.target.value)}
+            disabled={loading}
+            placeholder="Enter a specific technical sub-topic"
+            className="w-full h-10 rounded-lg border border-input bg-card px-3.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        </div>
+      )}
 
-      {/* Step 4: Start Button */}
-      <div className="pt-4 flex justify-end">
+      {/* Start CTA */}
+      <div className="pt-2 flex justify-end">
         <button
+          type="button"
           onClick={handleStart}
           disabled={loading || !selectedTopic || (selectedMode === "DEEP_DIVE" && !subTopic.trim())}
-          className={`w-full md:w-auto px-10 py-3.5 rounded-xl font-semibold transition-all duration-300 flex items-center justify-center gap-x-2 cursor-pointer ${
+          className={`w-full md:w-auto h-11 px-6 rounded-lg text-sm font-medium transition-colors inline-flex items-center justify-center gap-2 ${
             selectedTopic && (selectedMode !== "DEEP_DIVE" || subTopic.trim())
-              ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 active:scale-98"
-              : "bg-neutral-200 dark:bg-neutral-800 text-neutral-400 cursor-not-allowed"
+              ? "bg-neutral-900 dark:bg-neutral-100 hover:bg-neutral-800 dark:hover:bg-white text-white dark:text-neutral-950 cursor-pointer active:scale-[0.98]"
+              : "bg-muted text-muted-foreground cursor-not-allowed"
           }`}
         >
           {loading ? (
             <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              Initializing Session...
+              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+              Starting session
             </>
           ) : (
-            "Start Interview Simulator"
+            "Start interview"
           )}
         </button>
       </div>

@@ -1,29 +1,43 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
 import {
-  Calendar,
   Filter,
   ChevronRight,
-  TrendingUp,
   CheckCircle2,
   AlertTriangle,
   Lightbulb,
   X,
   Clock,
   MessageSquare,
-  Sparkles,
   Loader2,
-  Share2,
   Globe,
   Copy,
   Check,
   Printer,
   Trash2,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+
+function hasFailedEvaluation(session: any): boolean {
+  return (
+    session?.status === "COMPLETED" &&
+    (session.overallScore === null ||
+      session.overallScore === undefined ||
+      Boolean(session?.report?.evaluationFailed))
+  );
+}
+
+function getScorePillClasses(score: number): string {
+  if (score >= 8) {
+    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+  }
+  if (score >= 6) {
+    return "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400";
+  }
+  return "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400";
+}
 
 function HistoryContent() {
   const searchParams = useSearchParams();
@@ -37,12 +51,10 @@ function HistoryContent() {
   const [deleteSessionId, setDeleteSessionId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Selected session for review
   const [reviewSession, setReviewSession] = useState<any>(null);
   const [reviewMessages, setReviewMessages] = useState<any[]>([]);
   const [loadingReview, setLoadingReview] = useState(false);
 
-  // Sharing states
   const [copiedLink, setCopiedLink] = useState(false);
   const [togglingPublic, setTogglingPublic] = useState(false);
 
@@ -70,7 +82,6 @@ function HistoryContent() {
     }
   };
 
-  // Load all sessions
   useEffect(() => {
     const loadSessions = async () => {
       try {
@@ -89,30 +100,30 @@ function HistoryContent() {
     loadSessions();
   }, []);
 
-  const openReview = useCallback(async (session: any) => {
-    setReviewSession(session);
-    setLoadingReview(true);
-    
-    // Add query param to URL to preserve state
-    if (searchParams.get("sessionId") !== session.id) {
-      router.push(`/history?sessionId=${session.id}`);
-    }
+  const openReview = useCallback(
+    async (session: any) => {
+      setReviewSession(session);
+      setLoadingReview(true);
 
-    try {
-      const messagesRes = await fetch(`/api/interview?sessionId=${session.id}`);
-      if (messagesRes.ok) {
-        const msgs = await messagesRes.json();
-        // filter out system prompt
-        setReviewMessages(msgs.filter((m: any) => m.role !== "system"));
+      if (searchParams.get("sessionId") !== session.id) {
+        router.push(`/history?sessionId=${session.id}`);
       }
-    } catch (e) {
-      console.error("Failed to load transcript:", e);
-    } finally {
-      setLoadingReview(false);
-    }
-  }, [router, searchParams]);
 
-  // Handle auto-open or change of review session from URL search query parameter
+      try {
+        const messagesRes = await fetch(`/api/interview?sessionId=${session.id}`);
+        if (messagesRes.ok) {
+          const msgs = await messagesRes.json();
+          setReviewMessages(msgs.filter((m: any) => m.role !== "system"));
+        }
+      } catch (e) {
+        console.error("Failed to load transcript:", e);
+      } finally {
+        setLoadingReview(false);
+      }
+    },
+    [router, searchParams]
+  );
+
   useEffect(() => {
     if (activeReviewId && sessions.length > 0) {
       const match = sessions.find((s) => s.id === activeReviewId);
@@ -178,7 +189,6 @@ function HistoryContent() {
     });
   };
 
-  // Filter Logic
   const filteredSessions = sessions.filter((s) => {
     const topicMatch = selectedTopic === "All" || s.topic === selectedTopic;
     const diffMatch = selectedDifficulty === "All" || s.difficulty === selectedDifficulty;
@@ -190,39 +200,43 @@ function HistoryContent() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-muted-foreground text-sm font-light">Loading interview history...</p>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+        <Loader2 className="w-6 h-6 animate-spin text-indigo-500" strokeWidth={1.5} aria-hidden="true" />
+        <p className="text-muted-foreground text-sm">Loading session history</p>
       </div>
     );
   }
 
+  const reviewEvalFailed = reviewSession ? hasFailedEvaluation(reviewSession) : false;
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-8 pb-24 relative">
-      
       {/* Header */}
-      <div className="border-b border-neutral-200 dark:border-neutral-800 pb-6 space-y-1">
-        <h2 className="text-3xl font-extrabold tracking-tight text-neutral-900 dark:text-white">
-          Session History
-        </h2>
-        <p className="text-muted-foreground text-sm font-light">
-          Review your completed technical interview transcripts and grading scorecards.
+      <div className="border-b border-border pb-6 space-y-1">
+        <h1 className="text-2xl md:text-3xl font-medium tracking-[-0.02em] text-foreground">
+          Session history
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Review completed transcripts, rubric breakdowns, and shareable evaluations
         </p>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-4 bg-neutral-50 dark:bg-neutral-900/30 p-4 rounded-xl border border-neutral-200 dark:border-neutral-900">
-        <div className="flex items-center gap-x-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-          <Filter className="w-3.5 h-3.5" /> Filters
+      <div className="flex flex-wrap items-center gap-4 bg-card p-4 rounded-xl border border-border">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Filter className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+          Filters
         </div>
-        
-        {/* Topic Filter */}
-        <div className="flex flex-col gap-y-1">
-          <label className="text-[10px] text-muted-foreground font-semibold uppercase pl-1">Track</label>
+
+        <div className="flex items-center gap-2">
+          <label htmlFor="filter-topic" className="text-xs text-muted-foreground">
+            Track
+          </label>
           <select
+            id="filter-topic"
             value={selectedTopic}
             onChange={(e) => setSelectedTopic(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-xs font-medium focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+            className="h-8 px-2.5 rounded-lg border border-input bg-background text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {uniqueTopics.map((topic) => (
               <option key={topic} value={topic}>
@@ -232,13 +246,15 @@ function HistoryContent() {
           </select>
         </div>
 
-        {/* Difficulty Filter */}
-        <div className="flex flex-col gap-y-1">
-          <label className="text-[10px] text-muted-foreground font-semibold uppercase pl-1">Difficulty</label>
+        <div className="flex items-center gap-2">
+          <label htmlFor="filter-difficulty" className="text-xs text-muted-foreground">
+            Difficulty
+          </label>
           <select
+            id="filter-difficulty"
             value={selectedDifficulty}
             onChange={(e) => setSelectedDifficulty(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-xs font-medium focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+            className="h-8 px-2.5 rounded-lg border border-input bg-background text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {uniqueDifficulties.map((diff) => (
               <option key={diff} value={diff}>
@@ -248,493 +264,542 @@ function HistoryContent() {
           </select>
         </div>
 
-        {/* Count Badge */}
-        <div className="ml-auto text-xs text-muted-foreground font-light">
-          Showing {filteredSessions.length} session{filteredSessions.length === 1 ? "" : "s"}
+        <div className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {filteredSessions.length} session{filteredSessions.length === 1 ? "" : "s"}
         </div>
       </div>
 
       {/* Sessions Grid */}
       {filteredSessions.length === 0 ? (
-        <Card className="border-dashed border-neutral-800 p-12 text-center flex flex-col items-center justify-center min-h-[300px]">
-          <MessageSquare className="w-10 h-10 text-neutral-600 mb-2" />
-          <p className="text-sm text-neutral-400 font-light">No interviews match the selected filters.</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Try resetting your filters or start a new mock interview on the dashboard.
+        <Card className="border-dashed border-border bg-card p-12 text-center flex flex-col items-center justify-center min-h-[280px] space-y-2">
+          <MessageSquare className="w-6 h-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <p className="text-sm font-medium text-foreground">No matching sessions</p>
+          <p className="text-xs text-muted-foreground">
+            Adjust the filters above or start a new mock interview from the dashboard.
           </p>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredSessions.map((session) => {
             const isCompleted = session.status === "COMPLETED";
+            const failedEval = hasFailedEvaluation(session);
 
             return (
-              <motion.div
+              <div
                 key={session.id}
-                whileHover={{ y: -2 }}
                 onClick={() => isCompleted && openReview(session)}
-                className={`group border border-neutral-200 dark:border-neutral-900 rounded-2xl bg-card hover:border-neutral-300 dark:hover:border-neutral-800 p-5 flex flex-col justify-between gap-y-4 transition duration-300 relative overflow-hidden ${
-                  isCompleted ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                className={`group border border-border rounded-xl bg-card hover:border-neutral-400 dark:hover:border-neutral-700 p-5 flex flex-col justify-between gap-4 transition-colors ${
+                  isCompleted ? "cursor-pointer" : "opacity-80"
                 }`}
               >
-                <div className="flex justify-between items-start gap-x-2">
-                  <div className="space-y-1">
-                    <h3 className="font-bold text-base truncate max-w-[200px] md:max-w-xs text-foreground group-hover:text-indigo-400 transition-colors">
+                <div className="flex justify-between items-start gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <h2 className="font-medium text-base truncate text-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                       {session.topic}
-                    </h3>
-                    <div className="flex items-center gap-x-2 text-xs text-muted-foreground">
-                      <span className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 font-medium">
+                    </h2>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="px-2 py-0.5 rounded bg-muted border border-border font-medium">
                         {session.difficulty}
                       </span>
-                      <span>•</span>
+                      <span aria-hidden="true">&middot;</span>
                       <span>{formatDate(session.createdAt)}</span>
                     </div>
                   </div>
 
-                  {isCompleted ? (
-                    <div className="flex items-start gap-x-2 text-right">
-                      <div>
-                        <div className="text-xl font-extrabold text-foreground">
-                          {session.overallScore?.toFixed(1) || "0.0"}
-                          <span className="text-xs font-light text-muted-foreground">/10</span>
-                        </div>
-                        <span className="text-[10px] text-emerald-500 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                          Graded
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isCompleted ? (
+                      failedEval ? (
+                        <span className="px-2 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-medium">
+                          Unavailable
                         </span>
-                      </div>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteSessionId(session.id);
-                        }}
-                        className="p-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-850 text-neutral-500 dark:text-neutral-400 hover:text-rose-500 transition cursor-pointer shrink-0"
-                        title="Delete Mock Interview"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-x-2 text-right">
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 font-semibold uppercase animate-pulse border border-amber-500/10">
-                        Unfinished
+                      ) : (
+                        <div
+                          className={`px-2 py-0.5 rounded border text-xs font-medium tabular-nums ${getScorePillClasses(
+                            session.overallScore
+                          )}`}
+                        >
+                          {session.overallScore.toFixed(1)}/10
+                        </div>
+                      )
+                    ) : (
+                      <span className="px-2 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-medium">
+                        Active
                       </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteSessionId(session.id);
-                        }}
-                        className="p-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-850 text-neutral-500 dark:text-neutral-400 hover:text-rose-500 transition cursor-pointer shrink-0"
-                        title="Delete Session"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteSessionId(session.id);
+                      }}
+                      aria-label={`Delete ${session.topic} session`}
+                      title="Delete session"
+                      className="h-8 w-8 rounded-lg bg-muted/60 border border-border hover:bg-muted text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-neutral-900 pt-3 text-xs text-muted-foreground font-light">
-                  <div className="flex items-center gap-x-3">
-                    <span className="flex items-center gap-x-1">
-                      <Clock className="w-3.5 h-3.5 text-neutral-500" />
-                      {formatDuration(session.durationSeconds)}
+                <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-4 tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                      {formatDuration(session.durationSeconds || 0)}
                     </span>
-                    <span className="flex items-center gap-x-1">
-                      <MessageSquare className="w-3.5 h-3.5 text-neutral-500" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                       {session.totalTurns} turns
                     </span>
                   </div>
+
                   {isCompleted && (
-                    <span className="text-indigo-500 group-hover:text-indigo-400 font-semibold flex items-center gap-x-0.5 transition-colors">
-                      Review Scorecard <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
+                      Review
+                      <ChevronRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
                     </span>
                   )}
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>
       )}
 
-      {/* Review Slide Drawer Panel Overlay */}
-      <AnimatePresence>
-        {reviewSession && (
-          <>
-            {/* Dark backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={closeReview}
-              className="fixed inset-0 bg-black z-40 cursor-pointer"
-            />
+      {/* Slide-over Review Drawer */}
+      {reviewSession && (
+        <>
+          <div
+            onClick={closeReview}
+            className="fixed inset-0 bg-black/60 z-40 cursor-pointer"
+          />
 
-            {/* Sliding Panel */}
-            <motion.div
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 h-screen w-full md:w-[75%] lg:w-[60%] bg-[#0B0F19] border-l border-neutral-900 z-50 flex flex-col justify-between overflow-hidden shadow-2xl"
-            >
-              {/* Drawer Header */}
-              <div className="border-b border-neutral-200 dark:border-neutral-900 p-5 flex items-center justify-between bg-card">
-                <div>
-                  <h3 className="font-extrabold text-lg text-foreground truncate max-w-[250px] md:max-w-md">
-                    {reviewSession.topic}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5 font-light">
-                    {reviewSession.difficulty} Track • Completed {formatDate(reviewSession.createdAt)}
+          <div className="fixed top-0 right-0 h-screen w-full md:w-[75%] lg:w-[60%] bg-background border-l border-border z-50 flex flex-col justify-between shadow-xl">
+            {/* Drawer Header */}
+            <div className="border-b border-border p-5 flex items-center justify-between gap-4 bg-card">
+              <div className="min-w-0">
+                <h2 className="font-medium text-lg text-foreground truncate">
+                  {reviewSession.topic}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {reviewSession.difficulty} track &middot; {formatDate(reviewSession.createdAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeReview}
+                aria-label="Close review drawer"
+                className="h-8 w-8 rounded-lg bg-muted hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Drawer Scroll Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Score Summary Banner */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-card p-5 rounded-xl border border-border">
+                <div className="flex flex-col items-center justify-center text-center sm:border-r border-border sm:pr-4">
+                  <span className="text-xs font-medium text-muted-foreground mb-1">
+                    Overall score
+                  </span>
+                  {reviewEvalFailed ? (
+                    <span className="px-2.5 py-1 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-medium mt-1">
+                      Evaluation unavailable
+                    </span>
+                  ) : (
+                    <div className="text-4xl font-medium tabular-nums text-foreground flex items-baseline gap-1">
+                      {reviewSession.overallScore.toFixed(1)}
+                      <span className="text-sm font-normal text-muted-foreground">/10</span>
+                    </div>
+                  )}
+                </div>
+                <div className="sm:col-span-2 space-y-1 flex flex-col justify-center">
+                  <span className="text-xs font-medium text-foreground">
+                    Evaluation summary
+                  </span>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {reviewEvalFailed
+                      ? reviewSession.report?.error ||
+                        "Structured grading failed to parse for this session. Transcript logs remain available below."
+                      : "Compiled across six engineering dimensions from the recorded candidate responses and follow-up turns."}
                   </p>
                 </div>
+              </div>
+
+              {/* Share & Export Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-card border border-border text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-medium text-foreground">Public sharing</span>
+                    <button
+                      type="button"
+                      onClick={togglePublicVisibility}
+                      disabled={togglingPublic}
+                      aria-label={reviewSession.isPublic ? "Disable public sharing" : "Enable public sharing"}
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
+                        reviewSession.isPublic
+                          ? "bg-indigo-600 justify-end"
+                          : "bg-neutral-300 dark:bg-neutral-700 justify-start"
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white" />
+                    </button>
+                  </div>
+
+                  {reviewSession.isPublic && (
+                    <button
+                      type="button"
+                      onClick={copyShareLink}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-muted border border-border text-foreground hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors cursor-pointer font-medium"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.5} aria-hidden="true" />
+                          Copied link
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                          Copy share link
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+
                 <button
-                  onClick={closeReview}
-                  className="p-2 rounded-lg bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-250 dark:hover:bg-neutral-800 text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition cursor-pointer"
+                  type="button"
+                  onClick={() => window.open(`/session/${reviewSession.id}/print`, "_blank")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-muted border border-border hover:bg-neutral-200 dark:hover:bg-neutral-800 text-foreground transition-colors cursor-pointer font-medium"
                 >
-                  <X className="w-4 h-4" />
+                  <Printer className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                  Export printable report
                 </button>
               </div>
 
-              {/* Drawer Content Scroll Container */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-8 scrollbar-thin">
-                
-                {/* Score Summary Banner */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-gradient-to-br from-indigo-950/20 via-neutral-900 to-indigo-950/20 p-6 rounded-2xl border border-indigo-500/10">
-                  <div className="flex flex-col items-center justify-center text-center sm:border-r border-neutral-900 sm:pr-4">
-                    <span className="text-[10px] font-semibold text-indigo-400 uppercase tracking-wider mb-1">Overall Score</span>
-                    <div className="text-4xl md:text-5xl font-extrabold text-foreground flex items-baseline gap-x-0.5">
-                      {reviewSession.overallScore?.toFixed(1) || "0.0"}
-                      <span className="text-sm font-light text-muted-foreground">/10</span>
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2 space-y-1.5 flex flex-col justify-center">
-                    <span className="text-xs font-semibold text-foreground/80">Evaluation Performance Summary</span>
-                    <p className="text-xs text-muted-foreground leading-relaxed font-light">
-                      This feedback scorecard was compiled by Llama 3.3 70B across six engineering dimensions based on the candidate&apos;s answers and technical details.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Share & Print Action Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-card border border-neutral-200 dark:border-neutral-900 text-xs">
-                  <div className="flex items-center gap-x-6">
-                    {/* Public Share Toggle */}
-                    <div className="flex items-center gap-x-2">
-                      <Globe className="w-4 h-4 text-indigo-400" />
-                      <span className="font-semibold text-foreground/80">Public Sharing</span>
-                      <button
-                        onClick={togglePublicVisibility}
-                        disabled={togglingPublic}
-                        className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
-                          reviewSession.isPublic ? "bg-indigo-600 justify-end" : "bg-neutral-200 dark:bg-neutral-800 justify-start"
-                        }`}
-                      >
-                        <motion.div
-                          layout
-                          className="w-4 h-4 rounded-full bg-white"
-                        />
-                      </button>
-                    </div>
-
-                    {/* Copy Link Button */}
-                    {reviewSession.isPublic && (
-                      <button
-                        onClick={copyShareLink}
-                        className="flex items-center gap-x-1.5 px-3 py-1 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/40 hover:bg-indigo-100/50 dark:hover:bg-indigo-900/20 transition cursor-pointer"
-                      >
-                        {copiedLink ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" /> Copied Link
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" /> Copy Share Link
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Print Button */}
-                  <button
-                    onClick={() => window.open(`/session/${reviewSession.id}/print`, "_blank")}
-                    className="flex items-center gap-x-1.5 px-3 py-1 rounded bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-850 hover:text-neutral-900 dark:hover:text-white transition cursor-pointer text-muted-foreground"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Export PDF Report
-                  </button>
-                </div>
-
-                {/* Main Tabs (Scorecard vs Transcript) */}
-                <DrawerTabs 
-                  scorecard={
+              {/* Tabs */}
+              <DrawerTabs
+                scorecard={
+                  reviewEvalFailed ? (
+                    <Card className="bg-card border-amber-500/30 p-6 text-center space-y-2">
+                      <AlertTriangle
+                        className="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm font-medium text-foreground">
+                        Scorecard could not be generated
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        The judge output for this session failed validation. Switch to the transcript tab to inspect every turn.
+                      </p>
+                    </Card>
+                  ) : (
                     <div className="space-y-6">
-                      {/* Dimension Scores */}
-                      <Card className="bg-card/30 border-neutral-200 dark:border-neutral-900 p-5 space-y-4">
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-x-2">
-                          <TrendingUp className="w-3.5 h-3.5 text-indigo-500" /> Dimension breakdown
-                        </h4>
+                      {/* Dimension Breakdown */}
+                      <Card className="bg-card border-border p-5 space-y-4">
+                        <h3 className="text-sm font-medium text-foreground">Dimension breakdown</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-                          {Object.entries(reviewSession.report?.dimensionScores || {}).map(([dim, score]: [string, any]) => {
-                            const displayName = dim
-                              .replace(/([A-Z])/g, " $1")
-                              .replace(/^./, (str) => str.toUpperCase());
-                            
-                            let barColor = "bg-rose-500";
-                            if (score >= 8) barColor = "bg-emerald-500";
-                            else if (score >= 6) barColor = "bg-indigo-500";
+                          {Object.entries(reviewSession.report?.dimensionScores || {}).map(
+                            ([dim, score]: [string, any]) => {
+                              const displayName = dim
+                                .replace(/([A-Z])/g, " $1")
+                                .replace(/^./, (str) => str.toUpperCase());
 
-                            return (
-                              <div key={dim} className="space-y-1.5">
-                                <div className="flex justify-between text-xs font-medium">
-                                  <span className="text-muted-foreground">{displayName}</span>
-                                  <span className="text-foreground">{score}/10</span>
+                              const numScore = Number(score) || 0;
+                              let barColor = "bg-rose-500";
+                              if (numScore >= 8) barColor = "bg-emerald-500";
+                              else if (numScore >= 6) barColor = "bg-indigo-500";
+
+                              return (
+                                <div key={dim} className="space-y-1.5">
+                                  <div className="flex justify-between text-xs">
+                                    <span className="text-muted-foreground">{displayName}</span>
+                                    <span className="text-foreground font-medium tabular-nums">
+                                      {numScore}/10
+                                    </span>
+                                  </div>
+                                  <div className="w-full bg-muted h-1.5 rounded-sm overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-sm ${barColor}`}
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, numScore * 10))}%`,
+                                      }}
+                                    />
+                                  </div>
                                 </div>
-                                <div className="w-full bg-neutral-200 dark:bg-neutral-800 h-1.5 rounded-full overflow-hidden">
-                                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${score * 10}%` }} />
-                                </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            }
+                          )}
                         </div>
                       </Card>
 
                       {/* Strengths & Gaps */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="p-4 rounded-xl bg-card border border-emerald-500/10 space-y-3">
-                          <h4 className="text-sm font-semibold text-emerald-500 flex items-center gap-x-2">
-                            <CheckCircle2 className="w-4 h-4" /> Core Strengths
-                          </h4>
-                          <ul className="space-y-2.5 text-xs text-foreground/80 pl-1">
-                            {(reviewSession.report?.strengths || []).map((strength: string, i: number) => (
-                              <li key={i} className="flex items-start gap-x-2 leading-relaxed">
-                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                                {strength}
-                              </li>
-                            ))}
+                        <Card className="p-4 bg-card border-border space-y-3">
+                          <h3 className="text-sm font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                            Core strengths
+                          </h3>
+                          <ul className="space-y-2 text-xs text-foreground/90">
+                            {(reviewSession.report?.strengths || []).map(
+                              (strength: string, i: number) => (
+                                <li key={i} className="flex items-start gap-2 leading-relaxed">
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{strength}</span>
+                                </li>
+                              )
+                            )}
                           </ul>
-                        </div>
+                        </Card>
 
-                        <div className="p-4 rounded-xl bg-card border border-rose-500/10 space-y-3">
-                          <h4 className="text-sm font-semibold text-rose-500 flex items-center gap-x-2">
-                            <AlertTriangle className="w-4 h-4" /> Focus Gaps
-                          </h4>
-                          <ul className="space-y-2.5 text-xs text-foreground/80 pl-1">
+                        <Card className="p-4 bg-card border-border space-y-3">
+                          <h3 className="text-sm font-medium text-rose-700 dark:text-rose-400 flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                            Focus gaps
+                          </h3>
+                          <ul className="space-y-2 text-xs text-foreground/90">
                             {(reviewSession.report?.gaps || []).map((gap: string, i: number) => (
-                              <li key={i} className="flex items-start gap-x-2 leading-relaxed">
-                                <div className="w-1.5 h-1.5 rounded-full bg-rose-500 mt-1.5 shrink-0" />
-                                {gap}
+                              <li key={i} className="flex items-start gap-2 leading-relaxed">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full bg-rose-500 mt-1.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{gap}</span>
                               </li>
                             ))}
                           </ul>
-                        </div>
+                        </Card>
                       </div>
 
                       {/* Suggestions */}
-                      <div className="p-5 rounded-xl bg-card border border-neutral-200 dark:border-neutral-900 space-y-3">
-                        <h4 className="text-sm font-semibold text-indigo-500 flex items-center gap-x-2">
-                          <Lightbulb className="w-4 h-4" /> Study Recommendations
-                        </h4>
+                      <Card className="p-5 bg-card border-border space-y-3">
+                        <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
+                          <Lightbulb
+                            className="w-4 h-4 text-indigo-600 dark:text-indigo-400"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          Study recommendations
+                        </h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {(reviewSession.report?.suggestions || []).map((sugg: string, i: number) => (
-                            <div key={i} className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-200 dark:border-neutral-950 text-xs leading-relaxed text-foreground/90">
-                              {sugg}
-                            </div>
-                          ))}
+                          {(reviewSession.report?.suggestions || []).map(
+                            (sugg: string, i: number) => (
+                              <div
+                                key={i}
+                                className="p-3 rounded-lg bg-muted/60 border border-border text-xs leading-relaxed text-foreground/90"
+                              >
+                                {sugg}
+                              </div>
+                            )
+                          )}
                         </div>
-                      </div>
+                      </Card>
 
                       {/* Uncovered Topics */}
-                      {reviewSession.report?.topicsNotCovered && reviewSession.report.topicsNotCovered.length > 0 && (
-                        <div className="space-y-2 pl-1">
-                          <h5 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            Topics Left Uncovered
-                          </h5>
-                          <div className="flex flex-wrap gap-2">
-                            {reviewSession.report.topicsNotCovered.map((t: string, i: number) => (
-                              <span key={i} className="px-2.5 py-1 rounded bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[10px] text-muted-foreground font-medium">
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  }
-                  transcript={
-                    <div className="space-y-4">
-                      {loadingReview ? (
-                        <div className="flex flex-col items-center justify-center py-12 gap-y-2">
-                          <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
-                          <span className="text-xs text-muted-foreground">Loading chat history...</span>
-                        </div>
-                      ) : reviewMessages.length === 0 ? (
-                        <p className="text-xs text-muted-foreground text-center py-6">No conversation logs found.</p>
-                      ) : (
-                        <div className="space-y-4 pl-1 pr-1 max-h-[500px] overflow-y-auto">
-                          {reviewMessages.map((message) => {
-                            const isAI = message.role === "assistant";
-                            return (
-                              <div
-                                key={message.id}
-                                className={`flex w-full ${isAI ? "justify-start" : "justify-end"}`}
-                              >
-                                <div
-                                  className={`max-w-[90%] px-4 py-3 rounded-xl border leading-relaxed text-xs relative ${
-                                    isAI
-                                      ? "bg-neutral-50 dark:bg-neutral-950 border-neutral-200 dark:border-neutral-900 text-foreground"
-                                      : "bg-indigo-600 border-indigo-700 text-white"
-                                  }`}
+                      {reviewSession.report?.topicsNotCovered &&
+                        reviewSession.report.topicsNotCovered.length > 0 && (
+                          <div className="space-y-2">
+                            <h3 className="text-xs font-medium text-muted-foreground">
+                              Topics left uncovered
+                            </h3>
+                            <div className="flex flex-wrap gap-2">
+                              {reviewSession.report.topicsNotCovered.map((t: string, i: number) => (
+                                <span
+                                  key={i}
+                                  className="px-2.5 py-1 rounded-md bg-muted border border-border text-xs text-muted-foreground font-medium"
                                 >
-                                  {message.content.split("\n").map((para: string, idx: number) => (
-                                    <p key={idx} className={para.trim() === "" ? "h-2" : "mb-1 last:mb-0"}>
-                                      {para}
-                                    </p>
-                                  ))}
+                                  {t}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  )
+                }
+                transcript={
+                  <div className="space-y-4">
+                    {loadingReview ? (
+                      <div className="flex flex-col items-center justify-center py-12 gap-2">
+                        <Loader2
+                          className="w-5 h-5 animate-spin text-indigo-500"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span className="text-xs text-muted-foreground">Loading transcript</span>
+                      </div>
+                    ) : reviewMessages.length === 0 ? (
+                      <p className="text-xs text-muted-foreground text-center py-6">
+                        No conversation turns recorded.
+                      </p>
+                    ) : (
+                      <div className="space-y-4 max-h-[500px] overflow-y-auto pr-1">
+                        {reviewMessages.map((message) => {
+                          const isAI = message.role === "assistant";
+                          return (
+                            <div
+                              key={message.id}
+                              className={`flex w-full ${isAI ? "justify-start" : "justify-end"}`}
+                            >
+                              <div
+                                className={`max-w-[90%] px-4 py-3 rounded-xl border leading-relaxed text-xs ${
+                                  isAI
+                                    ? "bg-card border-border text-foreground"
+                                    : "bg-indigo-600 border-indigo-700 text-white"
+                                }`}
+                              >
+                                {message.content.split("\n").map((para: string, idx: number) => (
+                                  <p key={idx} className={para.trim() === "" ? "h-2" : "mb-1 last:mb-0"}>
+                                    {para}
+                                  </p>
+                                ))}
 
-                                  {/* Answer Score badge for user responses */}
-                                  {!isAI && message.answerScore !== null && message.answerScore !== undefined && (
-                                    <div className="mt-2.5 flex flex-col gap-y-1 pt-2 border-t border-indigo-500/35 text-[10px]">
-                                      <div className="flex items-center gap-x-2">
-                                        <span className="text-indigo-200/90 font-medium">Answer Score:</span>
-                                        <span className={`px-1.5 py-0.5 rounded font-semibold ${
-                                          message.answerScore >= 8
-                                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                                            : message.answerScore >= 6
-                                            ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                                            : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                                        }`}>
+                                {!isAI &&
+                                  message.answerScore !== null &&
+                                  message.answerScore !== undefined && (
+                                    <div className="mt-2.5 flex flex-col gap-1 pt-2 border-t border-indigo-500/40 text-xs">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-indigo-100 font-medium">
+                                          Turn score:
+                                        </span>
+                                        <span className="px-1.5 py-0.5 rounded bg-indigo-950/40 border border-indigo-400/30 font-medium tabular-nums text-white">
                                           {message.answerScore}/10
                                         </span>
                                       </div>
                                       {message.feedback && (
-                                        <p className="text-indigo-100/80 font-light leading-relaxed italic">
-                                          &quot;{message.feedback}&quot;
+                                        <p className="text-indigo-50/95 leading-relaxed">
+                                          {message.feedback}
                                         </p>
                                       )}
                                     </div>
                                   )}
-                                </div>
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  }
-                />
-              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                }
+              />
+            </div>
 
-              {/* Drawer Footer */}
-              <div className="border-t border-neutral-200 dark:border-neutral-900 p-4 bg-card flex justify-end">
-                <button
-                  onClick={closeReview}
-                  className="px-5 py-2 rounded-xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 text-xs font-semibold text-foreground cursor-pointer transition"
-                >
-                  Close Review
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            {/* Drawer Footer */}
+            <div className="border-t border-border p-4 bg-card flex justify-end">
+              <button
+                type="button"
+                onClick={closeReview}
+                className="h-9 px-4 rounded-lg bg-muted border border-border hover:bg-neutral-200 dark:hover:bg-neutral-800 text-xs font-medium text-foreground cursor-pointer transition-colors"
+              >
+                Close review
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
-      {/* Delete Confirmation Modal Overlay */}
-      <AnimatePresence>
-        {deleteSessionId && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setDeleteSessionId(null)}
-              className="fixed inset-0 bg-black z-[100] cursor-pointer"
-            />
-            {/* Modal */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="fixed inset-0 m-auto w-full max-w-sm h-fit bg-[#0F131E] border border-neutral-800 p-6 rounded-2xl z-[110] space-y-6 shadow-2xl"
-            >
-              <div className="space-y-2">
-                <h4 className="text-lg font-bold text-foreground">Delete Session?</h4>
-                <p className="text-xs text-muted-foreground leading-relaxed font-light">
-                  Permanently erase this mock interview evaluation scorecard and chat dialogue? This action cannot be undone.
-                </p>
-              </div>
+      {/* Delete Confirmation Modal */}
+      {deleteSessionId && (
+        <>
+          <div
+            onClick={() => setDeleteSessionId(null)}
+            className="fixed inset-0 bg-black/60 z-[100] cursor-pointer"
+          />
+          <div className="fixed inset-0 m-auto w-full max-w-sm h-fit bg-card border border-border p-6 rounded-xl z-[110] space-y-5 shadow-xl">
+            <div className="space-y-1.5">
+              <h2 className="text-base font-medium text-foreground">Delete session</h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                This permanently removes the session scorecard and transcript and updates your track averages.
+              </p>
+            </div>
 
-              <div className="flex items-center justify-end gap-x-3">
-                <button
-                  onClick={() => setDeleteSessionId(null)}
-                  disabled={isDeleting}
-                  className="px-4 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-xs font-semibold text-muted-foreground hover:text-white transition cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={confirmDelete}
-                  disabled={isDeleting}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition cursor-pointer flex items-center gap-x-1.5 disabled:opacity-50"
-                >
-                  {isDeleting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="w-3.5 h-3.5" />
-                  )}
-                  Delete
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteSessionId(null)}
+                disabled={isDeleting}
+                className="h-9 px-4 rounded-lg bg-muted border border-border hover:bg-neutral-200 dark:hover:bg-neutral-800 text-xs font-medium text-foreground transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={isDeleting}
+                className="h-9 px-4 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-medium text-white transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <Trash2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                )}
+                Delete
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-// Custom Drawer Tabs Component to toggle between Scorecard and Transcript
-function DrawerTabs({ scorecard, transcript }: { scorecard: React.ReactNode; transcript: React.ReactNode }) {
+function DrawerTabs({
+  scorecard,
+  transcript,
+}: {
+  scorecard: React.ReactNode;
+  transcript: React.ReactNode;
+}) {
   const [activeTab, setActiveTab] = useState<"scorecard" | "transcript">("scorecard");
 
   return (
-    <div className="space-y-6">
-      <div className="flex border-b border-neutral-900">
+    <div className="space-y-5">
+      <div className="flex border-b border-border">
         <button
+          type="button"
           onClick={() => setActiveTab("scorecard")}
-          className={`flex-1 py-2.5 text-center text-xs font-bold transition-all relative border-b-2 cursor-pointer ${
-            activeTab === "scorecard" 
-              ? "text-indigo-400 border-indigo-500" 
+          className={`flex-1 py-2.5 text-center text-xs font-medium transition-colors border-b-2 cursor-pointer ${
+            activeTab === "scorecard"
+              ? "text-foreground border-indigo-600 dark:border-indigo-400"
               : "text-muted-foreground border-transparent hover:text-foreground"
           }`}
         >
-          Detailed Scorecard
+          Scorecard
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("transcript")}
-          className={`flex-1 py-2.5 text-center text-xs font-bold transition-all relative border-b-2 cursor-pointer ${
-            activeTab === "transcript" 
-              ? "text-indigo-400 border-indigo-500" 
+          className={`flex-1 py-2.5 text-center text-xs font-medium transition-colors border-b-2 cursor-pointer ${
+            activeTab === "transcript"
+              ? "text-foreground border-indigo-600 dark:border-indigo-400"
               : "text-muted-foreground border-transparent hover:text-foreground"
           }`}
         >
-          Chat Transcript
+          Transcript
         </button>
       </div>
-      <div>
-        {activeTab === "scorecard" ? scorecard : transcript}
-      </div>
+      <div>{activeTab === "scorecard" ? scorecard : transcript}</div>
     </div>
   );
 }
 
 export default function HistoryPage() {
   return (
-    <React.Suspense fallback={
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-muted-foreground text-sm font-light">Loading interview history...</p>
-      </div>
-    }>
+    <React.Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+          <Loader2 className="w-6 h-6 animate-spin text-indigo-500" strokeWidth={1.5} aria-hidden="true" />
+          <p className="text-muted-foreground text-sm">Loading session history</p>
+        </div>
+      }
+    >
       <HistoryContent />
     </React.Suspense>
   );
