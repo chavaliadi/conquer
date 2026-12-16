@@ -94,8 +94,8 @@ export default function ResumePage() {
       });
 
       if (!res.ok) {
-        const msg = await res.text();
-        throw new Error(msg || "Upload failed");
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error || "Upload failed");
       }
 
       const data = await res.json();
@@ -166,7 +166,8 @@ export default function ResumePage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create resume-aware session");
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || "Failed to create resume-aware session");
       }
 
       const session = await response.json();

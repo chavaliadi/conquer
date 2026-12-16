@@ -192,70 +192,248 @@ export const TRACK_GRAPHS: Record<string, TopicGraph> = {
   }
 };
 
+export interface ProfileSkillEntry {
+  status: "Strong" | "Average" | "Weak";
+  reason: string;
+  updatedAt: string;
+}
+
+const VALID_PROFILE_STATUSES = new Set(["Strong", "Average", "Weak"]);
+const MAX_PROFILE_STATE_KEYS = 10;
+
+function getTrackGraph(topic: string): TopicGraph | undefined {
+  return TRACK_GRAPHS[topic.toLowerCase().trim()];
+}
+
+function getGraphRoots(graph: TopicGraph): ConceptNode[] {
+  const nodes = Object.values(graph);
+  const allChildren = new Set(nodes.flatMap((n) => n.children));
+  return nodes.filter((n) => !allChildren.has(n.name));
+}
+
+function getBfsOrder(graph: TopicGraph, roots: ConceptNode[]): ConceptNode[] {
+  const visited = new Set<string>();
+  const queue: ConceptNode[] = [...roots];
+  const order: ConceptNode[] = [];
+
+  for (const r of roots) {
+    visited.add(r.name);
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    order.push(current);
+    for (const childName of current.children) {
+      if (!visited.has(childName) && graph[childName]) {
+        visited.add(childName);
+        queue.push(graph[childName]);
+      }
+    }
+  }
+
+  // Include any remaining isolated nodes if present
+  for (const node of Object.values(graph)) {
+    if (!visited.has(node.name)) {
+      order.push(node);
+    }
+  }
+
+  return order;
+}
+
 /**
  * Returns the starting concept node for a given track based on topic and difficulty selection.
+ * Walks breadth-first from track roots so Medium and Hard interviews begin at an appropriately
+ * leveled concept instead of falling back to Easy roots.
  */
 export function getStartingConcept(topic: string, difficulty: "Easy" | "Medium" | "Hard"): string {
-  const normTopic = topic.toLowerCase().trim();
-  const graph = TRACK_GRAPHS[normTopic];
+  const graph = getTrackGraph(topic);
   if (!graph) return "";
 
-  // Find a node matching starting difficulty, or default to a root node
   const nodes = Object.values(graph);
-  
-  // Group roots (nodes that are not listed as children of any other node)
-  const allChildren = new Set(nodes.flatMap((n) => n.children));
-  const roots = nodes.filter((n) => !allChildren.has(n.name));
+  const roots = getGraphRoots(graph);
+  const bfsOrder = getBfsOrder(graph, roots);
 
-  // Match starting difficulty if possible, otherwise default to first root
-  const matched = roots.find((r) => r.difficulty === difficulty) || roots[0] || nodes[0];
+  if (difficulty === "Hard") {
+    const matched =
+      bfsOrder.find((n) => n.difficulty === "Hard") ||
+      bfsOrder.find((n) => n.difficulty === "Medium") ||
+      roots[0] ||
+      nodes[0];
+    return matched ? matched.name : "";
+  }
+
+  if (difficulty === "Medium") {
+    const matched =
+      bfsOrder.find((n) => n.difficulty === "Medium") ||
+      bfsOrder.find((n) => n.difficulty === "Hard") ||
+      roots[0] ||
+      nodes[0];
+    return matched ? matched.name : "";
+  }
+
+  const matched =
+    roots.find((r) => r.difficulty === "Easy") ||
+    roots[0] ||
+    bfsOrder.find((n) => n.difficulty === "Easy") ||
+    nodes[0];
   return matched ? matched.name : "";
 }
 
 /**
  * Transition algorithm along the graph.
+ * Returns null once a track graph has been fully exhausted on a passing score (>= 7.0).
+ * Only regresses to an uncompleted parent on low scores (< 5.0), preventing parent/child cycles.
  */
 export function getNextConceptNode(
   topic: string,
   currentConcept: string,
   score: number,
   completedConcepts: string[]
-): string {
-  const normTopic = topic.toLowerCase().trim();
-  const graph = TRACK_GRAPHS[normTopic];
-  if (!graph || !currentConcept) return currentConcept;
+): string | null {
+  const graph = getTrackGraph(topic);
+  if (!graph || !currentConcept) return currentConcept || null;
 
   const node = graph[currentConcept];
   if (!node) return currentConcept;
 
   const completedSet = new Set(completedConcepts);
 
-  // If score is high (Pass/Competent), move forward
+  // If score is high (Pass/Competent), move forward and treat currentConcept as completed.
   if (score >= 7.0) {
+    const completedAfterCurrent = new Set(completedSet);
+    completedAfterCurrent.add(currentConcept);
+
     // 1. Move to uncompleted child nodes if any
-    const nextChild = node.children.find((childName) => !completedSet.has(childName));
+    const nextChild = node.children.find((childName) => !completedAfterCurrent.has(childName));
     if (nextChild) return nextChild;
 
-    // 2. If no uncompleted children, look for other roots or uncompleted siblings in the graph
+    // 2. If no uncompleted children, look for other uncompleted nodes in the graph
     const siblingNode = Object.keys(graph).find(
-      (nodeName) => nodeName !== currentConcept && !completedSet.has(nodeName)
+      (nodeName) => !completedAfterCurrent.has(nodeName)
     );
     if (siblingNode) return siblingNode;
-    
-    // Graph fully traversed, stay on current (or loop back to first)
-    return currentConcept;
+
+    // Graph fully traversed
+    return null;
   }
-  
-  // If score is low (Struggled, < 5.0), drop back to parent/foundation node if available
+
+  // If score is low (Struggled, < 5.0), regress only to an uncompleted parent so we cannot
+  // oscillate between an already-completed parent and a failing child.
   if (score < 5.0) {
-    // Find parent node that has currentConcept in children
-    const parentNode = Object.values(graph).find((n) => n.children.includes(currentConcept));
+    const parentNode = Object.values(graph).find(
+      (n) => n.children.includes(currentConcept) && !completedSet.has(n.name)
+    );
     if (parentNode) {
-      // Regress to parent concept to test fundamentals again
       return parentNode.name;
     }
   }
 
-  // If score is medium (Borderline, 5.0 - 6.9), stay on the same node to probe with follow-ups
+  // Borderline (5.0 - 6.9) or no uncompleted parent to regress to: probe current node further.
   return currentConcept;
+}
+
+export function advanceConceptGraph(
+  topic: string,
+  currentConcept: string | null,
+  score: number,
+  completedConcepts: string[]
+): { nextConcept: string | null; completedConcepts: string[] } {
+  if (!currentConcept) {
+    return { nextConcept: null, completedConcepts };
+  }
+
+  const nextConcept = getNextConceptNode(topic, currentConcept, score, completedConcepts);
+  const updatedCompleted =
+    score >= 7.0
+      ? Array.from(new Set([...completedConcepts, currentConcept]))
+      : completedConcepts;
+
+  return {
+    nextConcept,
+    completedConcepts: updatedCompleted,
+  };
+}
+
+function normalizeSkillIdentifier(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function resolveCanonicalConceptKey(
+  topic: string,
+  rawSkill?: string | null,
+  fallbackConcept?: string | null
+): string | null {
+  const graph = getTrackGraph(topic);
+  if (!graph) return null;
+
+  const validKeys = Object.keys(graph);
+  if (rawSkill && typeof rawSkill === "string") {
+    const trimmed = rawSkill.trim();
+    if (graph[trimmed]) return trimmed;
+
+    const normSkill = normalizeSkillIdentifier(trimmed);
+    if (normSkill) {
+      const matched = validKeys.find((k) => normalizeSkillIdentifier(k) === normSkill);
+      if (matched) return matched;
+    }
+  }
+
+  if (fallbackConcept && graph[fallbackConcept]) {
+    return fallbackConcept;
+  }
+
+  return null;
+}
+
+export function mergeProfileStateDelta(params: {
+  currentProfile: unknown;
+  topic: string;
+  currentConcept: string | null;
+  delta?: { skill?: unknown; status?: unknown; reason?: unknown } | null;
+  maxKeys?: number;
+}): Record<string, ProfileSkillEntry> {
+  const { currentProfile, topic, currentConcept, delta, maxKeys = MAX_PROFILE_STATE_KEYS } = params;
+  const graph = getTrackGraph(topic);
+  if (!graph) return {};
+
+  const sanitized: Record<string, ProfileSkillEntry> = {};
+  if (typeof currentProfile === "object" && currentProfile !== null && !Array.isArray(currentProfile)) {
+    for (const [key, entry] of Object.entries(currentProfile as Record<string, any>)) {
+      if (!graph[key] || typeof entry !== "object" || entry === null) continue;
+      const status = VALID_PROFILE_STATUSES.has(entry.status) ? entry.status : "Average";
+      sanitized[key] = {
+        status,
+        reason: typeof entry.reason === "string" ? entry.reason.slice(0, 240) : "",
+        updatedAt: typeof entry.updatedAt === "string" ? entry.updatedAt : new Date(0).toISOString(),
+      };
+    }
+  }
+
+  if (delta && typeof delta === "object") {
+    const canonicalKey = resolveCanonicalConceptKey(
+      topic,
+      typeof delta.skill === "string" ? delta.skill : null,
+      currentConcept
+    );
+    if (canonicalKey) {
+      const status =
+        typeof delta.status === "string" && VALID_PROFILE_STATUSES.has(delta.status)
+          ? (delta.status as ProfileSkillEntry["status"])
+          : "Average";
+      sanitized[canonicalKey] = {
+        status,
+        reason: typeof delta.reason === "string" ? delta.reason.slice(0, 240) : "",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  const entries = Object.entries(sanitized);
+  if (entries.length <= maxKeys) {
+    return sanitized;
+  }
+
+  entries.sort((a, b) => Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt));
+  return Object.fromEntries(entries.slice(0, maxKeys));
 }

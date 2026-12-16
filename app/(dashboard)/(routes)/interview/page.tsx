@@ -202,7 +202,8 @@ export default function InterviewPage() {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to evaluate interview");
+        const errBody = await response.json().catch(() => null);
+        throw new Error(errBody?.error || "Failed to evaluate interview");
       }
 
       const updatedSession = await response.json();
@@ -210,7 +211,11 @@ export default function InterviewPage() {
       endSession("COMPLETED");
     } catch (error) {
       console.error("Failed to evaluate interview:", error);
-      alert("Something went wrong during evaluation. Please try again.");
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Something went wrong during evaluation. Please try again.";
+      alert(message);
       setTimerActive(true);
     } finally {
       setEvaluating(false);
@@ -262,6 +267,40 @@ export default function InterviewPage() {
 
   // Render Scorecard/Report Screen
   if (report) {
+    if (report.evaluationFailed) {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-2xl mx-auto px-4 py-12 space-y-6 text-center"
+        >
+          <div className="flex items-center gap-x-2 text-indigo-500 cursor-pointer text-sm font-medium hover:underline justify-center" onClick={handleBackToDashboard}>
+            <ChevronLeft className="w-4 h-4" /> Back to Dashboard
+          </div>
+          <div className="p-8 rounded-2xl bg-card border border-amber-500/30 space-y-4">
+            <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+            <h2 className="text-2xl font-bold text-foreground">Evaluation Unavailable</h2>
+            <p className="text-sm text-muted-foreground">
+              {report.error || "Could not parse structured evaluation feedback for this session."}
+            </p>
+            <button
+              onClick={handleEndInterview}
+              disabled={evaluating}
+              className="inline-flex items-center gap-x-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition disabled:opacity-50 cursor-pointer"
+            >
+              {evaluating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" /> Retrying Evaluation...
+                </>
+              ) : (
+                "Retry Evaluation"
+              )}
+            </button>
+          </div>
+        </motion.div>
+      );
+    }
+
     const dimScores = report.dimensionScores || {};
     
     return (

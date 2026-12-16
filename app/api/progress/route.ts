@@ -3,12 +3,13 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { progress } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { apiError, handleRouteError } from "@/lib/api/errors";
 
 export async function GET() {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const userProgress = await db
@@ -19,7 +20,6 @@ export async function GET() {
 
     return NextResponse.json(userProgress);
   } catch (error) {
-    console.error("[PROGRESS_GET_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[PROGRESS_GET_ERROR]", error);
   }
 }

@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { apiError, handleRouteError } from "@/lib/api/errors";
 
 // Force Node.js runtime — unpdf works in both edge and node, keeping nodejs to match previous database connection setup
 export const runtime = "nodejs";
@@ -18,23 +19,28 @@ export async function POST(req: Request) {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const formData = await req.formData();
-    const file = formData.get("resume") as File | null;
+    const entry = formData.get("resume");
+    const file = entry instanceof File ? entry : null;
 
     if (!file) {
-      return new NextResponse("No file provided", { status: 400 });
+      return apiError(400, "bad_request", "No file provided");
     }
 
     if (file.type !== "application/pdf") {
-      return new NextResponse("Only PDF files are accepted", { status: 400 });
+      return apiError(400, "validation_error", "Only PDF files are accepted", {
+        resume: ["Only PDF files are accepted"],
+      });
     }
 
     // 5MB max size guard
     if (file.size > 5 * 1024 * 1024) {
-      return new NextResponse("File too large. Maximum 5MB.", { status: 400 });
+      return apiError(400, "validation_error", "File too large. Maximum 5MB.", {
+        resume: ["File too large. Maximum 5MB."],
+      });
     }
 
     const bytes = await file.arrayBuffer();
@@ -45,11 +51,19 @@ export async function POST(req: Request) {
       resumeText = await parsePdf(buffer);
     } catch (parseError) {
       console.error("[PDF_PARSE_ERROR]", parseError);
-      return new NextResponse("Failed to extract text from PDF. Ensure it is a text-based PDF.", { status: 422 });
+      return apiError(
+        422,
+        "unprocessable_entity",
+        "Failed to extract text from PDF. Ensure it is a text-based PDF."
+      );
     }
 
     if (!resumeText || resumeText.trim().length < 50) {
-      return new NextResponse("The PDF appears to have no readable text content.", { status: 422 });
+      return apiError(
+        422,
+        "unprocessable_entity",
+        "The PDF appears to have no readable text content."
+      );
     }
 
     // Upsert user and attach resume fields
@@ -78,8 +92,7 @@ export async function POST(req: Request) {
       charCount: resumeText.trim().length,
     });
   } catch (error) {
-    console.error("[RESUME_UPLOAD_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[RESUME_UPLOAD_ERROR]", error);
   }
 }
 
@@ -87,7 +100,7 @@ export async function DELETE() {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     await db
@@ -102,8 +115,7 @@ export async function DELETE() {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[RESUME_DELETE_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[RESUME_DELETE_ERROR]", error);
   }
 }
 
@@ -111,7 +123,7 @@ export async function GET() {
   try {
     const { userId } = await auth();
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return apiError(401, "unauthorized", "Unauthorized");
     }
 
     const [user] = await db.select().from(users).where(eq(users.id, userId));
@@ -126,7 +138,6 @@ export async function GET() {
       uploadedAt: user.resumeUploadedAt || null,
     });
   } catch (error) {
-    console.error("[RESUME_GET_ERROR]", error);
-    return new NextResponse("Internal Error", { status: 500 });
+    return handleRouteError("[RESUME_GET_ERROR]", error);
   }
 }
